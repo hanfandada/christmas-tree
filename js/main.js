@@ -10,6 +10,7 @@ import { createBackground } from './background.js';
 import { createTree } from './tree.js';
 import { createRibbons } from './ribbons.js';
 import { createGifts } from './gifts.js';
+import { createGingerbread, gingerbreadBlockedAt } from './gingerbread.js';
 import { createTreeDecor } from './tree-decor.js';
 import { createPlatform } from './platform.js';
 import { createGlobe } from './globe.js';
@@ -161,8 +162,12 @@ scene.add(globe.group);
 const shooting = createShootingStars();
 scene.add(shooting.group);
 
+// 树脚下的姜饼屋。要先建，礼物堆才知道哪块地方不能摆
+const gingerbread = createGingerbread();
+world.add(gingerbread.group);
+
 // 树脚下堆的一堆礼物
-const gifts = createGifts();
+const gifts = createGifts({ blockedAt: gingerbreadBlockedAt });
 world.add(gifts.group);
 
 const ornaments = createOrnaments(quality.ornaments);
@@ -223,6 +228,7 @@ const sceneObjects = [
   treeDecor.group,
   platform.group,
   ribbons.group,
+  gingerbread.group,
   gifts.group,
   ornaments.group,
   star.group,
@@ -242,6 +248,7 @@ platform.setPixelRatio(pixelRatio);
 globe.setPixelRatio(pixelRatio);
 ribbons.setPixelRatio(pixelRatio);
 gifts.setPixelRatio(pixelRatio);
+gingerbread.setPixelRatio(pixelRatio);
 trunk.setPixelRatio(pixelRatio);
 snow.setPixelRatio(pixelRatio);
 sky.setPixelRatio(pixelRatio);
@@ -1144,6 +1151,7 @@ function degrade() {
   globe.setPixelRatio(pixelRatio);
   ribbons.setPixelRatio(pixelRatio);
   gifts.setPixelRatio(pixelRatio);
+  gingerbread.setPixelRatio(pixelRatio);
   trunk.setPixelRatio(pixelRatio);
   snow.setPixelRatio(pixelRatio);
   sky.setPixelRatio(pixelRatio);
@@ -1205,6 +1213,8 @@ function animate() {
   ornaments.update(elapsed, ornamentReveal);
   gifts.update(elapsed);
   gifts.setReveal(ornamentReveal);
+  gingerbread.update(elapsed);
+  gingerbread.setReveal(ornamentReveal);
   star.update(elapsed, starReveal);
   snow.update(elapsed);
   sky.update(elapsed);

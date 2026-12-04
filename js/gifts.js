@@ -170,7 +170,7 @@ function addGift(buf, { x, z, yaw, s, color, lift = 0, tiltX = 0, tiltZ = 0 }) {
  * 两层：里层大一点、外层小一点，都在台面半径之内；再随机叠几摞。
  * 数量按"铺满"给——盒子之间本来就会压着，挤在一起才像一堆礼物。
  */
-function buildPile() {
+function buildPile({ blockedAt = null } = {}) {
   const buf = makeBuffers();
   const FILL = [
     { rMin: 1.75, rMax: 2.5, count: 16, sMin: 0.3, sMax: 0.46 },
@@ -181,22 +181,29 @@ function buildPile() {
   const placed = [];
   for (const band of FILL) {
     for (let i = 0; i < band.count; i++) {
-      // 只留开正前方最中间那一小段：台面前沿正好压在底部文案上
-      let a = rand(-Math.PI, Math.PI);
-      if (a > 1.42 && a < 1.72) a += Math.PI;
-      const r = rand(band.rMin, band.rMax);
-      const s = rand(band.sMin, band.sMax);
-      const color = new THREE.Color(COLORS[(Math.random() * COLORS.length) | 0]);
-      const gift = {
-        x: Math.cos(a) * r,
-        z: Math.sin(a) * r,
-        yaw: rand(0, Math.PI),
-        s,
-        color,
-        lift: 0,
-        tiltX: rand(-0.1, 0.1),
-        tiltZ: rand(-0.1, 0.1),
-      };
+      // 外圈要给姜饼屋腾位置：撞上了就换个角度重试，
+      // 实在找不到空位就少摆这一个（宁可少一个，不要硬塞到屋子脚下）
+      let gift = null;
+      for (let tries = 0; tries < 10 && !gift; tries++) {
+        // 只留开正前方最中间那一小段：台面前沿正好压在底部文案上
+        let a = rand(-Math.PI, Math.PI);
+        if (a > 1.42 && a < 1.72) a += Math.PI;
+        const r = rand(band.rMin, band.rMax);
+        const x = Math.cos(a) * r;
+        const z = Math.sin(a) * r;
+        if (blockedAt && blockedAt(x, z)) continue;
+        gift = {
+          x,
+          z,
+          yaw: rand(0, Math.PI),
+          s: rand(band.sMin, band.sMax),
+          color: new THREE.Color(COLORS[(Math.random() * COLORS.length) | 0]),
+          lift: 0,
+          tiltX: rand(-0.1, 0.1),
+          tiltZ: rand(-0.1, 0.1),
+        };
+      }
+      if (!gift) continue;
       placed.push(gift);
       addGift(buf, gift);
     }
@@ -218,8 +225,8 @@ function buildPile() {
   return buf;
 }
 
-export function createGifts() {
-  const buf = buildPile();
+export function createGifts(options) {
+  const buf = buildPile(options);
 
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(buf.pos, 3));

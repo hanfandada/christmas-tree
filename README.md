@@ -246,6 +246,7 @@ js/
   globe.js          环绕整棵树的光晕：点壳 + 经纬网格 + 断开的掠射亮边
   shooting.js       天上的流星
   gifts.js          台面上铺满的丝带画法礼物盒（烘成一份几何体）
+  gingerbread.js    台面外圈的两座姜饼屋：深棕填充走普通混合，糖霜/窗/烟走加色
   trunk.js          树干：整根由粒子堆出来的圆柱 + 上升的余烬
   ornaments.js      发光球挂饰（装饰用）
   photo-ornaments.js 照片挂饰：动态布点、朝向、淡出、拾取
