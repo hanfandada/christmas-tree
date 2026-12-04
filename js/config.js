@@ -14,9 +14,9 @@ export const TREE = {
 
 /** 三档画质：粒子数、像素比、是否开泛光 */
 export const QUALITY = {
-  high:   { tree: 72000, snow: 7000, sky: 1400, ornaments: 26, pixelRatio: 2.0, bloom: true },
-  medium: { tree: 44000, snow: 4200, sky: 900,  ornaments: 22, pixelRatio: 1.5, bloom: true },
-  low:    { tree: 25000, snow: 2200, sky: 520,  ornaments: 18, pixelRatio: 1.0, bloom: false },
+  high:   { tree: 72000, snow: 6000, sky: 1400, ornaments: 26, pixelRatio: 2.0, bloom: true },
+  medium: { tree: 44000, snow: 3600, sky: 900,  ornaments: 22, pixelRatio: 1.5, bloom: true },
+  low:    { tree: 25000, snow: 1900, sky: 520,  ornaments: 18, pixelRatio: 1.0, bloom: false },
 };
 
 export const GROUND_Y = TREE.baseY - TREE.trunkHeight;

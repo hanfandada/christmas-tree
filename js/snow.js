@@ -128,7 +128,9 @@ function buildLayer(count, options) {
 }
 
 export function createSnow(count) {
-  const nearCount = Math.max(140, Math.round(count * 0.085));
+  // 近景大雪花是加法混合的光斑，是最压人的一层。
+  // 用户反馈"雪稍微多了一点"，主要就是这一层——比例先降下来（#20）
+  const nearCount = Math.max(120, Math.round(count * 0.058));
 
   const far = buildLayer(count, {
     radius: 15,
@@ -158,8 +160,11 @@ export function createSnow(count) {
 
   function applyIntensity() {
     // 近景层是"雪变大"的主力，远景层只轻微加浓
-    near.uniforms.uAlpha.value = 0.1 + intensity * 0.5;
-    far.uniforms.uAlpha.value = 0.82 + intensity * 0.3;
+    near.uniforms.uAlpha.value = 0.08 + intensity * 0.42;
+    // 远景层是雪量的大头，而且它的 alpha 原本几乎不随强度变（0.82→1.12），
+    // 所以"雪稍微多一点"只调强度是没有用的，得把这个底压下来。
+    // 过场时仍然能拉满（1.0 以上会被 per-pixel 的 min 截住），暴雪不受影响
+    far.uniforms.uAlpha.value = 0.7 + intensity * 0.5;
     near.uniforms.uWind.value = 1 + intensity * 2.4;
     far.uniforms.uWind.value = 1 + intensity * 1.6;
   }

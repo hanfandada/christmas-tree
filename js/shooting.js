@@ -12,9 +12,18 @@ import { createGlowTexture } from './textures.js';
 const rand = (min, max) => min + Math.random() * (max - min);
 
 /** 两条流星同时出现的概率很低，各自错开间隔 */
-const NEXT_GAP = [2.6, 6.5];
+const NEXT_GAP = [2.4, 5.4];
+/**
+ * 参数调过一轮（#20）。实测过一件事：3 个槽位时画面里平均每 2.7 秒才出现一颗
+ * （竖屏会裁掉左右约 30% 的出生点，横屏几乎全中）——而每颗只亮 1 秒左右，
+ * 中间那两三秒的空档就是"流星好少"的来源。
+ * 所以不是把间隔砍半，而是：槽位 3 → 4、间隔收到 2.0–4.6 秒、
+ * 寿命稍微拉长（同样的路程走慢一点，更容易被看到）。
+ * 另外留 15% 的机会出一颗"大的慢的"，偶尔来一下才有惊喜。
+ */
+const BIG_CHANCE = 0.15;
 
-export function createShootingStars({ count = 3 } = {}) {
+export function createShootingStars({ count = 4 } = {}) {
   const group = new THREE.Group();
   const texture = createGlowTexture(128);
   const meteors = [];
@@ -64,14 +73,18 @@ export function createShootingStars({ count = 3 } = {}) {
   const b = new THREE.Vector3();
 
   function spawn(m) {
-    // 起点在画面上方偏一侧，飞向右下或左下
+    // 起点在画面上方偏一侧，飞向右下或左下。
+    // x 的范围收窄过：竖屏的可见半宽只有横屏的一半左右，
+    // 原来 ±18 有一批出生点直接在画外，等于白抽一次
     const side = Math.random() < 0.5 ? -1 : 1;
-    const x = rand(-18, 18);
-    const y = rand(9, 18);
+    const x = rand(-15, 15);
+    const y = rand(7, 13);
     m.from.set(x, y, rand(-34, -18));
     m.dir.set(-side * rand(0.6, 1.0), -rand(0.45, 0.75), rand(-0.1, 0.1)).normalize();
-    m.length = rand(7, 13);
-    m.life = rand(0.9, 1.5);
+    // 少数给一颗又大又慢的：流星偶尔来一下才有惊喜
+    m.big = Math.random() < BIG_CHANCE;
+    m.length = m.big ? rand(14, 20) : rand(7, 13);
+    m.life = m.big ? rand(1.7, 2.4) : rand(1.1, 1.7);
     m.t = 0;
     m.active = true;
     m.head.visible = true;
@@ -109,15 +122,16 @@ export function createShootingStars({ count = 3 } = {}) {
 
       const fade = Math.sin(Math.PI * Math.min(1, k)) ** 0.6;
 
+      const headSize = m.big ? 2.1 : 1.25;
       m.head.position.copy(b);
-      m.head.scale.set(1.1, 1.1, 1);
+      m.head.scale.set(headSize, headSize, 1);
       m.head.material.rotation = angle;
-      m.head.material.opacity = fade * 0.95;
+      m.head.material.opacity = fade * (m.big ? 1.0 : 0.9);
 
       m.tail.position.copy(a).lerp(b, 0.5);
-      m.tail.scale.set(m.length, 0.55, 1);
+      m.tail.scale.set(m.length, m.big ? 0.85 : 0.6, 1);
       m.tail.material.rotation = angle;
-      m.tail.material.opacity = fade * 0.5;
+      m.tail.material.opacity = fade * (m.big ? 0.62 : 0.52);
     }
   }
 

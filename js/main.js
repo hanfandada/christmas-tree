@@ -186,6 +186,8 @@ const ground = createGround();
 scene.add(ground.group);
 
 const snow = createSnow(quality.snow);
+// 平时的雪只到这个浓度，雪橇过场时才拉到 1.0（#20 把它从 0.32 收了一档）
+const SNOW_BASE = 0.23;
 scene.add(snow.points);
 
 const bursts = createBurstSystem(scene);
@@ -200,7 +202,7 @@ const photoOrnaments = createPhotoOrnaments(treeSpin, {
 // 过场：圣诞老人雪橇拖着照片绕树下降
 const santa = createSanta({
   onFinish: () => {
-    snow.setIntensity(0.32);
+    snow.setIntensity(SNOW_BASE);
     ground.setSnow(0);
   },
   // 照片落到礼物上的那一下，给一簇星火
@@ -1243,7 +1245,7 @@ function animate() {
       ? 1 - 0.75 * compose.photoLevel
       : 0;
   snowBoost += (snowTarget - snowBoost) * Math.min(1, dt * 1.6);
-  snow.setIntensity(0.32 + snowBoost * 0.68);
+  snow.setIntensity(SNOW_BASE + snowBoost * (1 - SNOW_BASE));
   ground.setSnow(snowBoost);
 
   // 鼠标视差：树随指针轻微偏转，幅度必须小，否则会晕
