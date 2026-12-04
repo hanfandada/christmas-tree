@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { PLATFORM_TOP } from './platform.js';
 
 const GOLD = new THREE.Color(0xffd08a);
+const SNOW = new THREE.Color(0xeaf4ff);
+const SHADOW = new THREE.Color(0x0d0704);
 
 /**
  * 圆台上的礼物。
@@ -18,7 +20,7 @@ const GOLD = new THREE.Color(0xffd08a);
 const rand = (min, max) => min + Math.random() * (max - min);
 
 /** 礼物的配色：红、松绿、金、雪白、莓紫、暖橙 */
-const COLORS = [0xe0503f, 0x2f9c6a, 0xffc46a, 0xdfeaf6, 0xa4549c, 0xff8a45];
+const COLORS = [0xe0503f, 0x2f9c6a, 0xffc46a, 0x8e2f5f, 0xa4549c, 0xff8a45];
 
 /** 盒身 / 盒盖的半尺寸（烘进几何体，靠 gift 的 s 缩放） */
 const BOX = { w: 0.42, h: 0.3, d: 0.42 };
@@ -28,8 +30,17 @@ function makeBuffers() {
   return { pos: [], col: [], size: [], phase: [], alpha: [] };
 }
 
+/** 接触阴影和积雪用的小 buffer，结构和粒子层一样，只是材质不同 */
+function pushPoint(buf, p, color, size, alpha) {
+  buf.pos.push(p[0], p[1], p[2]);
+  buf.col.push(color.r, color.g, color.b);
+  buf.size.push(size);
+  buf.phase.push(Math.random() * Math.PI * 2);
+  buf.alpha.push(alpha);
+}
+
 /** 一条"发光丝带"：沿途一串点，每颗再带一颗大而暗的外晕 */
-function stroke(buf, from, to, color, { points = 16, core = 1.6, halo = 0.11, gain = 1 } = {}) {
+function stroke(buf, from, to, color, { points = 16, core = 1.6, halo = 0.07, gain = 1 } = {}) {
   for (let i = 0; i <= points; i++) {
     const t = i / points;
     const x = from[0] + (to[0] - from[0]) * t;
@@ -74,7 +85,7 @@ function fillFaces(buf, pt, bw, bh, bd, color) {
 }
 
 /** 一个盒子：十二条棱 + 十字丝带 + 盒盖 + 蝴蝶结，全部用丝带画 */
-function addGift(buf, { x, z, yaw, s, color, lift = 0, tiltX = 0, tiltZ = 0 }) {
+function addGift(buf, shadow, snow, { x, z, yaw, s, color, lift = 0, tiltX = 0, tiltZ = 0 }) {
   const cos = Math.cos(yaw);
   const sin = Math.sin(yaw);
   const baseY = PLATFORM_TOP + lift;
@@ -94,7 +105,7 @@ function addGift(buf, { x, z, yaw, s, color, lift = 0, tiltX = 0, tiltZ = 0 }) {
     return [x + xr * s, baseY + y2 * s, z + zr * s];
   };
 
-  const edgeColor = color.clone().lerp(new THREE.Color(0xffffff), 0.06);
+  const edgeColor = color.clone().lerp(new THREE.Color(0xffffff), 0.0);
   const ribbonColor = GOLD.clone().lerp(color, 0.15);
 
   // 盒身
@@ -111,9 +122,10 @@ function addGift(buf, { x, z, yaw, s, color, lift = 0, tiltX = 0, tiltZ = 0 }) {
     [0, 4], [1, 5], [2, 6], [3, 7],
   ];
   for (const [ai, bi] of edges) {
+    // 点数从 8 提到 14：8 颗点撒在一条棱上，屏幕上是一段虚线
     stroke(buf, pt(...corners[ai]), pt(...corners[bi]), edgeColor, {
-      points: 8,
-      core: 1.35,
+      points: 14,
+      core: 1.15,
     });
   }
   fillFaces(buf, pt, bw, bh, bd, color);
@@ -143,7 +155,13 @@ function addGift(buf, { x, z, yaw, s, color, lift = 0, tiltX = 0, tiltZ = 0 }) {
     [0, 4], [1, 5], [2, 6], [3, 7],
   ];
   for (const [ai, bi] of lidEdges) {
-    stroke(buf, pt(...lid[ai]), pt(...lid[bi]), edgeColor, { points: 6, core: 1.05 });
+    stroke(buf, pt(...lid[ai]), pt(...lid[bi]), edgeColor, { points: 10, core: 1.05 });
+  }
+
+  // 盒盖上的积雪：白色小点，和树的霜是一个语言
+  for (let i = 0; i < 8; i++) {
+    const p = pt(rand(-lw * 0.86, lw * 0.86), lh + 0.004, rand(-ld * 0.86, ld * 0.86));
+    pushPoint(snow, p, SNOW, rand(0.9, 1.6), 0.42);
   }
 
   // 蝴蝶结：两个小环
@@ -162,6 +180,21 @@ function addGift(buf, { x, z, yaw, s, color, lift = 0, tiltX = 0, tiltZ = 0 }) {
       stroke(buf, ring[i], ring[i + 1], ribbonColor, { points: 2, core: 1.25 });
     }
   }
+
+  // 盒脚下一小片近黑的点：台面铺满了加法混合的亮点，
+  // 不先把脚下压暗，盒子就是浮在光上的
+  const shadowR = Math.max(BOX.w, BOX.d) * s * 1.9;
+  for (let i = 0; i < 16; i++) {
+    const a = rand(0, Math.PI * 2);
+    const r = Math.sqrt(Math.random()) * shadowR;
+    pushPoint(
+      shadow,
+      [x + Math.cos(a) * r, PLATFORM_TOP + 0.004, z + Math.sin(a) * r],
+      SHADOW,
+      rand(2.2, 3.6),
+      0.2 + (1 - r / shadowR) * 0.26
+    );
+  }
 }
 
 /**
@@ -172,6 +205,8 @@ function addGift(buf, { x, z, yaw, s, color, lift = 0, tiltX = 0, tiltZ = 0 }) {
  */
 function buildPile({ blockedAt = null } = {}) {
   const buf = makeBuffers();
+  const shadow = makeBuffers();
+  const snow = makeBuffers();
   const FILL = [
     { rMin: 1.75, rMax: 2.5, count: 16, sMin: 0.3, sMax: 0.46 },
     { rMin: 2.45, rMax: 3.3, count: 26, sMin: 0.5, sMax: 0.8 },
@@ -205,14 +240,14 @@ function buildPile({ blockedAt = null } = {}) {
       }
       if (!gift) continue;
       placed.push(gift);
-      addGift(buf, gift);
+      addGift(buf, shadow, snow, gift);
     }
   }
 
   // 叠几摞：落在下层盒盖上方
   for (let i = 0; i < 6; i++) {
     const base = placed[(Math.random() * placed.length) | 0];
-    addGift(buf, {
+    addGift(buf, shadow, snow, {
       x: base.x + rand(-0.04, 0.04),
       z: base.z + rand(-0.04, 0.04),
       yaw: rand(0, Math.PI),
@@ -222,33 +257,10 @@ function buildPile({ blockedAt = null } = {}) {
     });
   }
 
-  return buf;
+  return { buf, shadow, snow };
 }
 
-export function createGifts(options) {
-  const buf = buildPile(options);
-
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(buf.pos, 3));
-  geometry.setAttribute('aColor', new THREE.Float32BufferAttribute(buf.col, 3));
-  geometry.setAttribute('aSize', new THREE.Float32BufferAttribute(buf.size, 1));
-  geometry.setAttribute('aPhase', new THREE.Float32BufferAttribute(buf.phase, 1));
-  geometry.setAttribute('aAlpha', new THREE.Float32BufferAttribute(buf.alpha, 1));
-  geometry.computeBoundingSphere();
-
-  const uniforms = {
-    uTime: { value: 0 },
-    uPixelRatio: { value: 1 },
-    uOpacity: { value: 0 },
-    uGold: { value: GOLD.clone() },
-  };
-
-  const material = new THREE.ShaderMaterial({
-    uniforms,
-    transparent: true,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending,
-    vertexShader: /* glsl */ `
+const GIFT_VERTEX = /* glsl */ `
       uniform float uTime;
       uniform float uPixelRatio;
       uniform float uOpacity;
@@ -275,8 +287,9 @@ export function createGifts(options) {
         vAlpha = uOpacity * aAlpha * (0.24 + 0.3 * twinkle);
         gl_PointSize = aSize * uPixelRatio * (30.0 / max(0.6, -mv.z)) * (0.85 + 0.3 * twinkle);
       }
-    `,
-    fragmentShader: /* glsl */ `
+    `;
+
+const GIFT_FRAGMENT = /* glsl */ `
       varying vec3 vColor;
       varying float vAlpha;
 
@@ -287,30 +300,81 @@ export function createGifts(options) {
         if (alpha < 0.006) discard;
         gl_FragColor = vec4(vColor * (0.72 + falloff * 0.42), alpha);
       }
-    `,
-  });
+    `;
 
-  const points = new THREE.Points(geometry, material);
-  points.frustumCulled = false;
-  points.renderOrder = 5;
+/** 同一个着色器，三种混合方式：礼物本体加色、阴影普通混合、积雪加色 */
+function makeGiftMaterial(blending, uniforms) {
+  return new THREE.ShaderMaterial({
+    uniforms,
+    transparent: true,
+    depthWrite: false,
+    blending,
+    vertexShader: GIFT_VERTEX,
+    fragmentShader: GIFT_FRAGMENT,
+  });
+}
+
+/** 一份 buffer → 一份几何体 */
+function bufferGeometry(raw) {
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(raw.pos, 3));
+  geometry.setAttribute('aColor', new THREE.Float32BufferAttribute(raw.col, 3));
+  geometry.setAttribute('aSize', new THREE.Float32BufferAttribute(raw.size, 1));
+  geometry.setAttribute('aPhase', new THREE.Float32BufferAttribute(raw.phase, 1));
+  geometry.setAttribute('aAlpha', new THREE.Float32BufferAttribute(raw.alpha, 1));
+  geometry.computeBoundingSphere();
+  return geometry;
+}
+
+function layerOptions() {
+  return {
+    uTime: { value: 0 },
+    uPixelRatio: { value: 1 },
+    uOpacity: { value: 0 },
+    uGold: { value: GOLD.clone() },
+  };
+}
+
+export function createGifts(options) {
+  const { buf, shadow, snow } = buildPile(options);
+
+  const layers = [];
+
+  const addLayer = (raw, blending, renderOrder) => {
+    const geometry = bufferGeometry(raw);
+    const uniforms = layerOptions();
+    const material = makeGiftMaterial(blending, uniforms);
+    const points = new THREE.Points(geometry, material);
+    points.frustumCulled = false;
+    points.renderOrder = renderOrder;
+    group.add(points);
+    layers.push({ geometry, material, uniforms });
+    return points;
+  };
 
   const group = new THREE.Group();
-  group.add(points);
+
+  // 阴影垫在最下面（普通混合，才能压暗台面），积雪盖在最上面
+  addLayer(shadow, THREE.NormalBlending, 4);
+  addLayer(buf, THREE.AdditiveBlending, 5);
+  addLayer(snow, THREE.AdditiveBlending, 6);
 
   return {
     group,
     setReveal(value) {
-      uniforms.uOpacity.value = value;
+      for (const layer of layers) layer.uniforms.uOpacity.value = value;
     },
     update(time) {
-      uniforms.uTime.value = time;
+      for (const layer of layers) layer.uniforms.uTime.value = time;
     },
     setPixelRatio(value) {
-      uniforms.uPixelRatio.value = value;
+      for (const layer of layers) layer.uniforms.uPixelRatio.value = value;
     },
     dispose() {
-      geometry.dispose();
-      material.dispose();
+      for (const layer of layers) {
+        layer.geometry.dispose();
+        layer.material.dispose();
+      }
     },
   };
 }
