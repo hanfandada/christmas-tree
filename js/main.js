@@ -1141,6 +1141,8 @@ let degraded = false;
 function degrade() {
   qualityName = 'low';
   tree.setDrawCount(Math.round(quality.tree * 0.5));
+  // 点砍了一半、泛光也没了，不补亮度的话树会直接暗掉一档
+  tree.setGain(1.55);
   snow.setDrawCount(Math.round(quality.snow * 0.45));
   sky.setDrawCount(Math.round(quality.sky * 0.5));
   useBloom = false;
