@@ -85,7 +85,8 @@ function fillFaces(buf, pt, bw, bh, bd, color) {
 }
 
 /** 一个盒子：十二条棱 + 十字丝带 + 盒盖 + 蝴蝶结，全部用丝带画 */
-function addGift(buf, shadow, snow, { x, z, yaw, s, color, lift = 0, tiltX = 0, tiltZ = 0 }) {
+/** 局部坐标 → 世界：先绕 X、再绕 Z 轻微倾斜（像被随手扔上去的），最后绕 Y 转 */
+function giftFrame({ x, z, yaw, s, lift = 0, tiltX = 0, tiltZ = 0 }) {
   const cos = Math.cos(yaw);
   const sin = Math.sin(yaw);
   const baseY = PLATFORM_TOP + lift;
@@ -93,25 +94,74 @@ function addGift(buf, shadow, snow, { x, z, yaw, s, color, lift = 0, tiltX = 0, 
   const sx = Math.sin(tiltX);
   const cz = Math.cos(tiltZ);
   const sz = Math.sin(tiltZ);
-
-  // 局部坐标：先绕 X、再绕 Z 轻微倾斜（像被随手扔上去的），最后绕 Y 转
-  const pt = (lx, y, lz) => {
+  return (lx, y, lz) => {
     const y1 = y * cx - lz * sx;
     const z1 = y * sx + lz * cx;
     const x1 = lx * cz - y1 * sz;
     const y2 = lx * sz + y1 * cz;
-    const xr = x1 * cos - z1 * sin;
-    const zr = x1 * sin + z1 * cos;
-    return [x + xr * s, baseY + y2 * s, z + zr * s];
+    return [x + (x1 * cos - z1 * sin) * s, baseY + y2 * s, z + (x1 * sin + z1 * cos) * s];
   };
+}
 
-  const edgeColor = color.clone().lerp(new THREE.Color(0xffffff), 0.0);
-  const ribbonColor = GOLD.clone().lerp(color, 0.15);
+/** 盒脚下一小片近黑的点：台面铺满加法混合的亮点，不先把脚下压暗，盒子就是浮着的 */
+function addShadow(shadow, { x, z, s }, radius) {
+  const R = radius * s;
+  for (let i = 0; i < 16; i++) {
+    const a = rand(0, Math.PI * 2);
+    const r = Math.sqrt(Math.random()) * R;
+    pushPoint(
+      shadow,
+      [x + Math.cos(a) * r, PLATFORM_TOP + 0.004, z + Math.sin(a) * r],
+      SHADOW,
+      rand(2.2, 3.6),
+      0.2 + (1 - r / R) * 0.26
+    );
+  }
+}
+
+/** 一个蝴蝶结：两个环 + 中间那个结 + 两条飘带 */
+function addBow(buf, pt, y, color, scale = 1) {
+  for (const dir of [-1, 1]) {
+    const ring = [];
+    for (let i = 0; i <= 10; i++) {
+      const a = (i / 10) * Math.PI * 2;
+      ring.push(pt(dir * 0.13 * scale + Math.cos(a) * 0.1 * scale, y + Math.sin(a) * 0.06 * scale, 0.02));
+    }
+    for (let i = 0; i < ring.length - 1; i++) stroke(buf, ring[i], ring[i + 1], color, { points: 2, core: 1.1 });
+  }
+  const knot = [];
+  for (let i = 0; i <= 7; i++) {
+    const a = (i / 7) * Math.PI * 2;
+    knot.push(pt(Math.cos(a) * 0.03 * scale, y + Math.sin(a) * 0.03 * scale, 0.05));
+  }
+  for (let i = 0; i < knot.length - 1; i++) stroke(buf, knot[i], knot[i + 1], color, { points: 2, core: 1.15 });
+  for (const dir of [-1, 1]) {
+    stroke(buf, pt(0, y - 0.02, 0.04), pt(dir * 0.1 * scale, y - 0.16 * scale, 0.09), color, {
+      points: 5,
+      core: 0.9,
+    });
+  }
+}
+
+/** 一个圆环（圆筒盒的上下沿） */
+function addRing(buf, pt, y, radius, n, color, opts) {
+  let prev = pt(radius, y, 0);
+  for (let i = 1; i <= n; i++) {
+    const a = (i / n) * Math.PI * 2;
+    const p = pt(Math.cos(a) * radius, y, Math.sin(a) * radius);
+    stroke(buf, prev, p, color, opts);
+    prev = p;
+  }
+}
+
+/* ---------------- 方盒：普通 / 扁 / 高，只有尺寸不同 ---------------- */
+
+function addBoxGift(buf, shadow, snow, gift, { bw, bh, bd }) {
+  const { color, s } = gift;
+  const pt = giftFrame(gift);
+  const ribbonColor = GOLD.clone().lerp(color, 0.3);
 
   // 盒身
-  const bw = BOX.w;
-  const bh = BOX.h * 2;
-  const bd = BOX.d;
   const corners = [
     [-bw, 0, -bd], [bw, 0, -bd], [bw, 0, bd], [-bw, 0, bd],
     [-bw, bh, -bd], [bw, bh, -bd], [bw, bh, bd], [-bw, bh, bd],
@@ -122,31 +172,28 @@ function addGift(buf, shadow, snow, { x, z, yaw, s, color, lift = 0, tiltX = 0, 
     [0, 4], [1, 5], [2, 6], [3, 7],
   ];
   for (const [ai, bi] of edges) {
-    // 点数从 8 提到 14：8 颗点撒在一条棱上，屏幕上是一段虚线
-    stroke(buf, pt(...corners[ai]), pt(...corners[bi]), edgeColor, {
-      points: 14,
-      core: 1.15,
-    });
+    // 一条棱 14 颗点：8 颗撒下来屏幕上是一段虚线
+    stroke(buf, pt(...corners[ai]), pt(...corners[bi]), color, { points: 14, core: 1.15 });
   }
   fillFaces(buf, pt, bw, bh, bd, color);
 
-  // 盒身上的十字丝带：前后左右各一条竖带 + 顶面十字
-  const half = 0.062;
-  for (const side of [-1, 1]) {
-    stroke(buf, pt(-half, 0, side * bd), pt(-half, bh, side * bd), ribbonColor, { points: 5, core: 1.25 });
-    stroke(buf, pt(half, 0, side * bd), pt(half, bh, side * bd), ribbonColor, { points: 5, core: 1.25 });
-    stroke(buf, pt(side * bw, 0, -half), pt(side * bw, bh, -half), ribbonColor, { points: 5, core: 1.25 });
-    stroke(buf, pt(side * bw, 0, half), pt(side * bw, bh, half), ribbonColor, { points: 5, core: 1.25 });
+  // 盒身上的十字丝带
+  const half = 0.055;
+  for (const sz of [-1, 1]) {
+    stroke(buf, pt(-half, 0, sz * bd), pt(-half, bh, sz * bd), ribbonColor, { points: 8, core: 1.0 });
+    stroke(buf, pt(half, 0, sz * bd), pt(half, bh, sz * bd), ribbonColor, { points: 8, core: 1.0 });
   }
-  stroke(buf, pt(-half, bh, -bd), pt(-half, bh, bd), ribbonColor, { points: 5, core: 1.25 });
-  stroke(buf, pt(-bw, bh, -half), pt(bw, bh, -half), ribbonColor, { points: 5, core: 1.25 });
+  for (const sx of [-1, 1]) {
+    stroke(buf, pt(sx * bw, 0, -half), pt(sx * bw, bh, -half), ribbonColor, { points: 8, core: 1.0 });
+  }
 
-  // 盒盖：一圈略宽的边 + 顶面十字
-  const lw = LID.w;
-  const lh = bh + LID.h * 2;
-  const ld = LID.d;
+  // 盒盖：比盒身宽一圈，和盒身之间留一道缝（两件东西叠着才有厚度）
+  const lw = bw * 1.1;
+  const ld = bd * 1.1;
+  const ly = bh + 0.03;
+  const lh = ly + LID.h * 2;
   const lid = [
-    [-lw, bh, -ld], [lw, bh, -ld], [lw, bh, ld], [-lw, bh, ld],
+    [-lw, ly, -ld], [lw, ly, -ld], [lw, ly, ld], [-lw, ly, ld],
     [-lw, lh, -ld], [lw, lh, -ld], [lw, lh, ld], [-lw, lh, ld],
   ];
   const lidEdges = [
@@ -155,46 +202,115 @@ function addGift(buf, shadow, snow, { x, z, yaw, s, color, lift = 0, tiltX = 0, 
     [0, 4], [1, 5], [2, 6], [3, 7],
   ];
   for (const [ai, bi] of lidEdges) {
-    stroke(buf, pt(...lid[ai]), pt(...lid[bi]), edgeColor, { points: 10, core: 1.05 });
+    stroke(buf, pt(...lid[ai]), pt(...lid[bi]), color, { points: 10, core: 1.05 });
   }
+  stroke(buf, pt(-half, lh, -ld), pt(-half, lh, ld), ribbonColor, { points: 8, core: 0.95 });
+  stroke(buf, pt(-lw, lh, -half), pt(lw, lh, -half), ribbonColor, { points: 8, core: 0.95 });
 
-  // 盒盖上的积雪：白色小点，和树的霜是一个语言
+  addBow(buf, pt, lh + 0.03, ribbonColor, s * 6);
+
+  // 盖上的积雪
   for (let i = 0; i < 8; i++) {
-    const p = pt(rand(-lw * 0.86, lw * 0.86), lh + 0.004, rand(-ld * 0.86, ld * 0.86));
-    pushPoint(snow, p, SNOW, rand(0.9, 1.6), 0.42);
+    pushPoint(snow, pt(rand(-lw * 0.86, lw * 0.86), lh + 0.004, rand(-ld * 0.86, ld * 0.86)), SNOW, rand(0.9, 1.6), 0.42);
   }
 
-  // 蝴蝶结：两个小环
-  const bowY = lh + 0.03;
-  for (const loop of [{ cx: -0.13, rot: 0.6 }, { cx: 0.13, rot: -0.6 }]) {
-    const ring = [];
-    for (let i = 0; i <= 9; i++) {
-      const a = (i / 9) * Math.PI * 2;
-      const lx = Math.cos(a) * 0.15;
-      const ly = Math.sin(a) * 0.075;
-      const c2 = Math.cos(loop.rot);
-      const s2 = Math.sin(loop.rot);
-      ring.push(pt(loop.cx + lx * c2 - ly * s2, bowY + lx * s2 + ly * c2, 0.02));
-    }
-    for (let i = 0; i < ring.length - 1; i++) {
-      stroke(buf, ring[i], ring[i + 1], ribbonColor, { points: 2, core: 1.25 });
-    }
+  addShadow(shadow, gift, Math.max(bw, bd) * 1.9);
+}
+
+/* ---------------- 圆筒盒 ---------------- */
+
+function addRoundGift(buf, shadow, snow, gift) {
+  const { color, s } = gift;
+  const pt = giftFrame(gift);
+  const ribbonColor = GOLD.clone().lerp(color, 0.3);
+  const r = 0.3;
+  const h = 0.62;
+  const N = 16;
+
+  addRing(buf, pt, 0, r, N, color, { points: 2, core: 1.15 });
+  addRing(buf, pt, h, r, N, color, { points: 2, core: 1.15 });
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    stroke(buf, pt(Math.cos(a) * r, 0, Math.sin(a) * r), pt(Math.cos(a) * r, h, Math.sin(a) * r), color, {
+      points: 8,
+      core: 1.0,
+    });
   }
 
-  // 盒脚下一小片近黑的点：台面铺满了加法混合的亮点，
-  // 不先把脚下压暗，盒子就是浮在光上的
-  const shadowR = Math.max(BOX.w, BOX.d) * s * 1.9;
-  for (let i = 0; i < 16; i++) {
+  // 盖：比筒身大一圈
+  const rl = r * 1.08;
+  addRing(buf, pt, h + 0.03, rl, N, color, { points: 2, core: 1.05 });
+  addRing(buf, pt, h + 0.03 + LID.h * 2, rl, N, color, { points: 2, core: 1.05 });
+
+  // 一圈竖向丝带
+  addRing(buf, pt, h * 0.5, r * 1.01, N, ribbonColor, { points: 1, core: 1.0 });
+
+  addBow(buf, pt, h + 0.03 + LID.h * 2 + 0.03, ribbonColor, s * 5);
+
+  for (let i = 0; i < 7; i++) {
     const a = rand(0, Math.PI * 2);
-    const r = Math.sqrt(Math.random()) * shadowR;
-    pushPoint(
-      shadow,
-      [x + Math.cos(a) * r, PLATFORM_TOP + 0.004, z + Math.sin(a) * r],
-      SHADOW,
-      rand(2.2, 3.6),
-      0.2 + (1 - r / shadowR) * 0.26
-    );
+    const rr = Math.sqrt(Math.random()) * rl * 0.85;
+    pushPoint(snow, pt(Math.cos(a) * rr, h + 0.03 + LID.h * 2 + 0.004, Math.sin(a) * rr), SNOW, rand(0.9, 1.5), 0.4);
   }
+
+  addShadow(shadow, gift, Math.max(r, r) * 1.9);
+}
+
+/* ---------------- 敞口盒：盖子歪在一边，露出包装纸 ---------------- */
+
+function addOpenGift(buf, shadow, snow, gift) {
+  const { color, s } = gift;
+  const pt = giftFrame(gift);
+  const ribbonColor = GOLD.clone().lerp(color, 0.3);
+  const bw = BOX.w * 0.9;
+  const bh = BOX.h * 2 * 1.15;
+  const bd = BOX.d * 0.9;
+
+  // 四面墙，没有顶（底边 + 四条竖棱 + 顶边）
+  const baseCorners = [
+    [-bw, 0, -bd], [bw, 0, -bd], [bw, 0, bd], [-bw, 0, bd],
+  ];
+  for (let i = 0; i < 4; i++) {
+    const a = baseCorners[i];
+    const b = baseCorners[(i + 1) % 4];
+    stroke(buf, pt(...a), pt(...b), color, { points: 12, core: 1.1 });
+    stroke(buf, pt(a[0], 0, a[2]), pt(a[0], bh, a[2]), color, { points: 8, core: 1.05 });
+    stroke(buf, pt(a[0], bh, a[2]), pt(b[0], bh, b[2]), color, { points: 12, core: 1.1 });
+  }
+
+  // 歪靠在旁边的盒盖
+  const lw = bw * 1.06;
+  const ld = bd * 1.06;
+  const tilt = 0.55;
+  const lidPt = (lx, lz) => pt(lx * lw + bw * 0.75, bh * 0.75 + lz * Math.sin(tilt) * 1.6, lz * ld);
+  const lidQuad = [lidPt(-1, -1), lidPt(1, -1), lidPt(1, 1), lidPt(-1, 1)];
+  for (let i = 0; i < 4; i++) {
+    stroke(buf, lidQuad[i], lidQuad[(i + 1) % 4], color, { points: 10, core: 1.05 });
+  }
+
+  // 露出来的包装纸：一小簇更亮的彩色点
+  for (let i = 0; i < 12; i++) {
+    const p = pt(rand(-bw * 0.72, bw * 0.72), bh + rand(0.02, 0.1), rand(-bd * 0.72, bd * 0.72));
+    pushPoint(buf, p, new THREE.Color(COLORS[(Math.random() * COLORS.length) | 0]), rand(1.1, 1.9), 0.55);
+  }
+
+  addBow(buf, pt, bh * 0.5, ribbonColor, s * 5);
+  addShadow(shadow, gift, Math.max(bw, bd) * 1.9);
+}
+
+/* ---------------- 发牌 ---------------- */
+
+const BOX_DIMS = {
+  box: { bw: BOX.w, bh: BOX.h * 2, bd: BOX.d },
+  flat: { bw: BOX.w * 1.18, bh: BOX.h * 2 * 0.55, bd: BOX.d * 1.18 },
+  tall: { bw: BOX.w * 0.84, bh: BOX.h * 2 * 1.65, bd: BOX.d * 0.84 },
+};
+
+function addGift(buf, shadow, snow, gift) {
+  const kind = gift.kind || 'box';
+  if (kind === 'round') return addRoundGift(buf, shadow, snow, gift);
+  if (kind === 'open') return addOpenGift(buf, shadow, snow, gift);
+  return addBoxGift(buf, shadow, snow, gift, BOX_DIMS[kind] || BOX_DIMS.box);
 }
 
 /**
@@ -207,10 +323,11 @@ function buildPile({ blockedAt = null } = {}) {
   const buf = makeBuffers();
   const shadow = makeBuffers();
   const snow = makeBuffers();
+  // kinds 里写着这一圈会抽到哪些形状：里圈多给大的，外圈多给扁的
   const FILL = [
-    { rMin: 1.75, rMax: 2.5, count: 16, sMin: 0.3, sMax: 0.46 },
-    { rMin: 2.45, rMax: 3.3, count: 26, sMin: 0.5, sMax: 0.8 },
-    { rMin: 3.2, rMax: 3.92, count: 28, sMin: 0.34, sMax: 0.56 },
+    { rMin: 1.75, rMax: 2.5, count: 16, sMin: 0.3, sMax: 0.46, kinds: ['box', 'tall', 'round', 'box'] },
+    { rMin: 2.45, rMax: 3.3, count: 26, sMin: 0.5, sMax: 0.8, kinds: ['box', 'box', 'flat', 'round', 'open'] },
+    { rMin: 3.2, rMax: 3.92, count: 28, sMin: 0.34, sMax: 0.56, kinds: ['box', 'flat', 'flat', 'round'] },
   ];
 
   const placed = [];
@@ -233,6 +350,7 @@ function buildPile({ blockedAt = null } = {}) {
           yaw: rand(0, Math.PI),
           s: rand(band.sMin, band.sMax),
           color: new THREE.Color(COLORS[(Math.random() * COLORS.length) | 0]),
+          kind: band.kinds[(Math.random() * band.kinds.length) | 0],
           lift: 0,
           tiltX: rand(-0.1, 0.1),
           tiltZ: rand(-0.1, 0.1),
