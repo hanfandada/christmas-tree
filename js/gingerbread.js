@@ -49,8 +49,8 @@ const C = {
  * 前左（x 负）小一点，前右（x 正）大一点，两边不对称才不像复制粘贴。
  */
 export const HOUSES = [
-  { angle: 0.62, radius: 3.5, scale: 1.26, yaw: -0.14, block: 1.14 },
-  { angle: Math.PI - 0.62, radius: 3.64, scale: 1.0, yaw: 0.18, block: 0.96 },
+  { angle: 0.62, radius: 5.3, scale: 1.95, yaw: -0.14, block: 1.7 },
+  { angle: Math.PI - 0.62, radius: 5.5, scale: 1.55, yaw: 0.18, block: 1.4 },
 ].map((h) => ({
   ...h,
   x: Math.cos(h.angle) * h.radius,
@@ -377,7 +377,7 @@ const POINT_VERTEX = /* glsl */ `
     float twinkle = 0.8 + 0.2 * sin(uTime * (1.0 + aPhase * 0.6) + aPhase * 5.0);
 
     vColor = aColor;
-    vAlpha = uOpacity * aAlpha * twinkle;
+    vAlpha = uOpacity * aAlpha * twinkle * 1.35;
     gl_PointSize = aSize * uPixelRatio * (30.0 / max(0.6, -mv.z));
   }
 `;
