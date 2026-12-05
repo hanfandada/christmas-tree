@@ -302,6 +302,15 @@ function addHouse(body, glow, smoke, house) {
     push(glow, P(x, roofY(x) + 0.006, z), new THREE.Color(C.sugar[i % C.sugar.length]), rand(1.5, 2.1), 0.72);
   }
 
+  /* ---- 5.5 屋里透出来的暖光 ---- */
+
+  // 屋子不能只是一块棕色的板子。里面撒一层又大又暗的暖点，
+  // 从墙缝和窗户里"透"出来，才像屋里点着灯
+  for (let i = 0; i < 16; i++) {
+    const p = P(rand(-HALF_W * 0.8, HALF_W * 0.8), rand(0.03, WALL_H * 0.85), rand(-HALF_D * 0.8, HALF_D * 0.8));
+    push(glow, p, new THREE.Color(0xffb466), rand(3.0, 5.5), rand(0.05, 0.11));
+  }
+
   /* ---- 6. 烟囱：立在屋脊边上 ---- */
 
   const chX = 0.12;

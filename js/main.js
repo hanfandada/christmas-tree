@@ -11,6 +11,7 @@ import { createTree } from './tree.js';
 import { createRibbons } from './ribbons.js';
 import { createGifts } from './gifts.js';
 import { createGingerbread, gingerbreadBlockedAt } from './gingerbread.js';
+import { createBokeh } from './bokeh.js';
 import { createTreeDecor } from './tree-decor.js';
 import { createPlatform } from './platform.js';
 import { createGlobe } from './globe.js';
@@ -166,6 +167,11 @@ scene.add(shooting.group);
 const gingerbread = createGingerbread();
 world.add(gingerbread.group);
 
+// 焦外的光斑：不挂在 sceneObjects 上（组合技把它们炸开会很怪），
+// 它只是镜头前的一层空气
+const bokeh = createBokeh({ count: quality.bokeh || 96 });
+world.add(bokeh.group);
+
 // 树脚下堆的一堆礼物
 const gifts = createGifts({ blockedAt: gingerbreadBlockedAt });
 world.add(gifts.group);
@@ -251,6 +257,7 @@ globe.setPixelRatio(pixelRatio);
 ribbons.setPixelRatio(pixelRatio);
 gifts.setPixelRatio(pixelRatio);
 gingerbread.setPixelRatio(pixelRatio);
+bokeh.setPixelRatio(pixelRatio);
 trunk.setPixelRatio(pixelRatio);
 snow.setPixelRatio(pixelRatio);
 sky.setPixelRatio(pixelRatio);
@@ -1156,6 +1163,7 @@ function degrade() {
   ribbons.setPixelRatio(pixelRatio);
   gifts.setPixelRatio(pixelRatio);
   gingerbread.setPixelRatio(pixelRatio);
+  bokeh.setPixelRatio(pixelRatio);
   trunk.setPixelRatio(pixelRatio);
   snow.setPixelRatio(pixelRatio);
   sky.setPixelRatio(pixelRatio);
@@ -1218,6 +1226,8 @@ function animate() {
   gifts.update(elapsed);
   gifts.setReveal(ornamentReveal);
   gingerbread.update(elapsed);
+  bokeh.update(elapsed);
+  bokeh.setReveal(ornamentReveal);
   gingerbread.setReveal(ornamentReveal);
   star.update(elapsed, starReveal);
   snow.update(elapsed);

@@ -119,6 +119,14 @@ function addShadow(shadow, { x, z, s }, radius) {
   }
 }
 
+/** 盒子内部的一团光：盒子不再只是一个线框，而是"里面点着灯" */
+function addInnerGlow(buf, pt, bw, bh, bd, color, n = 14) {
+  for (let i = 0; i < n; i++) {
+    const p = pt(rand(-bw, bw) * 0.78, rand(0.03, 0.95) * bh, rand(-bd, bd) * 0.78);
+    pushPoint(buf, p, color, rand(2.4, 5.2), rand(0.06, 0.13));
+  }
+}
+
 /** 一个蝴蝶结：两个环 + 中间那个结 + 两条飘带 */
 function addBow(buf, pt, y, color, scale = 1) {
   for (const dir of [-1, 1]) {
@@ -207,6 +215,7 @@ function addBoxGift(buf, shadow, snow, gift, { bw, bh, bd }) {
   stroke(buf, pt(-half, lh, -ld), pt(-half, lh, ld), ribbonColor, { points: 8, core: 0.95 });
   stroke(buf, pt(-lw, lh, -half), pt(lw, lh, -half), ribbonColor, { points: 8, core: 0.95 });
 
+  addInnerGlow(buf, pt, bw, bh, bd, color);
   addBow(buf, pt, lh + 0.03, ribbonColor, s * 6);
 
   // 盖上的积雪
@@ -245,6 +254,7 @@ function addRoundGift(buf, shadow, snow, gift) {
   // 一圈竖向丝带
   addRing(buf, pt, h * 0.5, r * 1.01, N, ribbonColor, { points: 1, core: 1.0 });
 
+  addInnerGlow(buf, pt, r * 0.8, h, r * 0.8, color, 12);
   addBow(buf, pt, h + 0.03 + LID.h * 2 + 0.03, ribbonColor, s * 5);
 
   for (let i = 0; i < 7; i++) {
@@ -294,6 +304,7 @@ function addOpenGift(buf, shadow, snow, gift) {
     pushPoint(buf, p, new THREE.Color(COLORS[(Math.random() * COLORS.length) | 0]), rand(1.1, 1.9), 0.55);
   }
 
+  addInnerGlow(buf, pt, bw, bh, bd, color, 10);
   addBow(buf, pt, bh * 0.5, ribbonColor, s * 5);
   addShadow(shadow, gift, Math.max(bw, bd) * 1.9);
 }
