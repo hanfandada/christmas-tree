@@ -31,8 +31,21 @@ function limbPoint(o, u) {
  * 根部粗、梢部细。剪影的台阶感和"枝"这个东西都由几何直接给出来，
  * 不再指着色器去伪造。
  */
+const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
+
+/**
+ * 把整棵树拆成枝条，再把**光丝**铺到枝条上。
+ *
+ * 以前是"沿枝条撒针叶点 + 一条枝芯"：点之间有空隙，屏幕上读出来是一串虚线，
+ * 远看是一团发光的雾。现在反过来——枝条本身变成一根**密排的点丝**，
+ * 点距小到屏幕上连成一条线；针叶退化成丝周围的一层光尘，只负责"毛边"。
+ *
+ * 于是树既不是实体，也不是沙子，而是**一千根发光的丝**：有走向、有垂坠、
+ * 有分叉，近看数得清，远看是一圈发亮的轮廓。丝与丝之间留着暗缝，
+ * 光就从缝里透出来——密度天然不均，不用再去伪造层次。
+ */
 function buildTreeBody(count, out) {
-  const { positions, phases, sizes, heights, tints, radials, seeds, ups } = out;
+  const { positions, phases, sizes, heights, tints, radials, seeds, ups, cores } = out;
 
   /* ---- 1. 排骨架 ---- */
 
@@ -46,7 +59,7 @@ function buildTreeBody(count, out) {
     const y = TREE.baseY + t * TREE.height;
     const R = TREE.baseRadius * Math.pow(1 - t, 0.94);
     // 底层的枝多、顶层的枝少
-    const n = Math.max(6, Math.round(16 - t * 7));
+    const n = Math.max(7, Math.round(17 - t * 7));
     // 相邻层错开半个步长，不然所有的枝会对齐成一根根竖线
     const phase = (i % 2) * (Math.PI / n) + rand2(-0.1, 0.1);
 
@@ -68,13 +81,11 @@ function buildTreeBody(count, out) {
         r1,
         a1,
         droop,
-        // 长得占多少权重，就分多少点
-        weight: r1 + droop * 0.7 + 0.1,
         depth: 0,
       });
 
-      // 一半的主枝分一根小枝：枝条不是一根光杆
-      if (t > 0.08 && t < 0.92 && Math.random() < 0.55) {
+      // 六成的主枝分一根小枝：枝条不是一根光杆
+      if (t > 0.08 && t < 0.92 && Math.random() < 0.68) {
         const ub = rand2(0.32, 0.66);
         const [bx, by, bz] = limbPoint({ r0: trunkR, a0, y0: yj, r1, a1, droop }, ub);
         const br = Math.hypot(bx, bz);
@@ -87,72 +98,117 @@ function buildTreeBody(count, out) {
           r1: br + (r1 - br) * rand2(0.5, 0.8),
           a1: ba + dir * rand2(0.35, 0.85),
           droop: droop * rand2(0.25, 0.5),
-          weight: (r1 - br) * 0.6 + 0.12,
           depth: 1,
         });
       }
     }
   }
 
-  /* ---- 2. 按权重分点 ---- */
+  // 每根枝有多长：丝的点数按长度分，短枝也分得到够用的点数
+  let totalLen = 0;
+  for (const limb of limbs) {
+    limb.len = Math.hypot(limb.r1 - limb.r0, limb.droop) + Math.abs(limb.a1 - limb.a0) * limb.r1 + 0.18;
+    totalLen += limb.len;
+  }
 
-  let totalWeight = 0;
-  for (const limb of limbs) totalWeight += limb.weight;
+  /* ---- 2. 分点：丝 / 光尘 / 亮珠 / 内芯 ---- */
 
-  // 小枝上的点稍微稀一点，主枝才立得住
-  const unit = count / totalWeight;
+  // 丝负责结构、光尘负责饱满：切给丝太多，树就透得能看见后面
+  const strandBudget = count * 0.42;
+  const fuzzBudget = count * 0.56;
+
+  const push = (x, y, z, core, size, tint, radial, up, height) => {
+    positions.push(x, y, z);
+    phases.push(Math.random() * TAU);
+    sizes.push(size);
+    heights.push(height);
+    tints.push(tint);
+    radials.push(radial);
+    seeds.push(Math.random());
+    ups.push(up);
+    cores.push(core);
+  };
 
   for (const limb of limbs) {
-    const n = Math.max(6, Math.round(limb.weight * unit * (limb.depth ? 0.62 : 1)));
+    const share = limb.len / totalLen;
+    const nStrand = Math.max(8, Math.round(strandBudget * share));
+    const nFuzz = Math.max(3, Math.round(fuzzBudget * share * (limb.depth ? 0.7 : 1)));
     const rSpan = Math.abs(limb.r1 - limb.r0);
 
-    // 枝条本身的芯：一小串**紧贴曲线**的点，比周围的针叶更亮更大。
-    // 没有这一串，枝条只是一团横向的雾，看不出"一根枝"
-    const backbone = Math.max(4, Math.round(n * 0.16));
-    for (let k = 0; k < backbone; k++) {
-      const u = (k + 0.5) / backbone;
-      const [bx, by, bz] = limbPoint(limb, u);
-      positions.push(bx, by, bz);
-      heights.push(Math.min(1, Math.max(0, (by - TREE.baseY) / TREE.height)));
-      radials.push(u);
-      ups.push(0.6);
-      sizes.push(1.25 * rand2(0.9, 1.15));
-      phases.push(Math.random() * TAU);
-      seeds.push(Math.random());
-      tints.push(0);
+    // 丝：沿曲线密排。点距够小，屏幕上就串成一条连续的线
+    for (let k = 0; k < nStrand; k++) {
+      const u = (k + 0.5) / nStrand;
+      const [x, y, z] = limbPoint(limb, u);
+      push(
+        x,
+        y,
+        z,
+        1,
+        // 丝的芯细一点：粗了会糊成一根管子
+        0.55 * rand2(0.85, 1.2) * (1.12 - 0.28 * u),
+        0,
+        u,
+        0,
+        clamp01((y - TREE.baseY) / TREE.height)
+      );
     }
 
-    for (let k = 0; k < n; k++) {
-      // 根部密、梢部稀：u 的分布往前压一点
-      const u = Math.pow((k + Math.random() * 0.9) / n, 0.88);
-      const [x, y, z] = limbPoint(limb, u);
+    // 梢上的亮珠：一根丝拉到梢，总得有个"头"
+    {
+      const [x, y, z] = limbPoint(limb, 1);
+      push(
+        x,
+        y,
+        z,
+        2,
+        1.9 * rand2(0.85, 1.35),
+        Math.random() < 0.16 ? 1 : 0,
+        1,
+        0,
+        clamp01((y - TREE.baseY) / TREE.height)
+      );
+    }
 
-      // 针叶的毛边：沿枝条横向散开，越靠梢越窄
+    // 光尘：丝周围散开的一层，只负责毛边和空气感
+    for (let k = 0; k < nFuzz; k++) {
+      const u = Math.pow((k + Math.random() * 0.9) / nFuzz, 0.88);
+      const [x0, y0, z0] = limbPoint(limb, u);
+
       const ang = limb.a0 + (limb.a1 - limb.a0) * Math.pow(u, 0.85);
       const perpX = -Math.sin(ang);
       const perpZ = Math.cos(ang);
-      // 针叶的毛边：横向散开多少，直接决定"枝条有多厚"。
-      // 给薄了，层与层之间会露出黑缝，整棵树显得稀
-      const spread = (0.055 + rSpan * 0.085) * (1 - 0.42 * u);
+      // 横向散开多少，直接决定"枝条有多厚"
+      const spread = (0.062 + rSpan * 0.092) * (1 - 0.4 * u);
       const lat = rand2(-1, 1) * spread;
-      // 往下偏一点：针叶是垂的，不是从枝心均匀朝四面八方长
-      const vert = (rand2(-1, 1) * 0.62 - 0.3) * spread;
+      const vert = (rand2(-1, 1) * 0.62 - 0.24) * spread;
 
-      positions.push(x + perpX * lat, y + vert, z + perpZ * lat);
-
-      const h = Math.min(1, Math.max(0, (y - TREE.baseY) / TREE.height));
-      heights.push(h);
-      radials.push(u);
-      // -1 = 枝条底面，+1 = 枝条上表面。着色器拿它做受光/背光，
-      // 一个粒子里能看出"枝"的最后一点线索就是这个
-      ups.push(Math.max(-1, Math.min(1, vert / Math.max(0.001, spread))));
-      // 枝根粗、梢细；再加一点随机，不然像一根管子
-      sizes.push((0.5 + 0.85 * (1 - u)) * rand2(0.8, 1.35));
-      phases.push(Math.random() * TAU);
-      seeds.push(Math.random());
-      // 暖色的浆果只挂在梢上，3.5%
-      tints.push(u > 0.62 && Math.random() < 0.035 ? 1 : 0);
+      const x = x0 + perpX * lat;
+      const z = z0 + perpZ * lat;
+      const y = y0 + vert;
+      push(
+        x,
+        y,
+        z,
+        0,
+        (0.52 + 0.9 * (1 - u)) * rand2(0.8, 1.35),
+        u > 0.62 && Math.random() < 0.035 ? 1 : 0,
+        u,
+        vert / Math.max(0.0001, spread),
+        clamp01((y - TREE.baseY) / TREE.height)
+      );
     }
+  }
+
+  // 内芯：锥体内部撒一层又大又暗的点。树不能只是一层壳，
+  // 里面要有东西透出来，转到侧面才不是一张纸
+  const glowBudget = Math.round(count * 0.02);
+  for (let i = 0; i < glowBudget; i++) {
+    const t = Math.pow(Math.random(), 0.78);
+    const y = TREE.baseY + t * TREE.height * 0.97;
+    const R = TREE.baseRadius * Math.pow(1 - t, 0.94);
+    const a = Math.random() * TAU;
+    const r = R * Math.sqrt(Math.random()) * 0.9;
+    push(Math.cos(a) * r, y, Math.sin(a) * r, 3, rand2(8, 16), 0, 0.05, 0, t);
   }
 }
 
@@ -170,6 +226,7 @@ export function createTree(count) {
     radials: [],
     seeds: [],
     ups: [],
+    cores: [],
   };
   buildTreeBody(count, raw);
 
@@ -203,6 +260,7 @@ export function createTree(count) {
   const radials = shuffle(raw.radials);
   const seeds = shuffle(raw.seeds);
   const ups = shuffle(raw.ups);
+  const cores = shuffle(raw.cores);
 
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
@@ -213,6 +271,8 @@ export function createTree(count) {
   geometry.setAttribute('aRadial', new THREE.BufferAttribute(radials, 1));
   geometry.setAttribute('aSeed', new THREE.BufferAttribute(seeds, 1));
   geometry.setAttribute('aUp', new THREE.BufferAttribute(ups, 1));
+  // 0 = 光尘，1 = 丝，2 = 梢上的亮珠，3 = 内芯辉光
+  geometry.setAttribute('aCore', new THREE.BufferAttribute(cores, 1));
   geometry.computeBoundingSphere();
 
   // 点数越少，每个点就得更亮：结构是"点聚成枝"，
@@ -233,6 +293,9 @@ export function createTree(count) {
     uWarm: { value: new THREE.Color(PALETTE.treeWarm) },
     // 枝梢上那层冷白：树才有"结了点霜"的层次，不然整棵是一个绿块
     uFrost: { value: new THREE.Color(0xd8f6ff) },
+    // 极光的两个极端色：一个偏紫、一个偏金，在树身上缓慢交替
+    uAuroraA: { value: new THREE.Color(0x8f6cf5) },
+    uAuroraB: { value: new THREE.Color(0xffc98a) },
   };
 
   const material = new THREE.ShaderMaterial({
@@ -252,6 +315,8 @@ export function createTree(count) {
       uniform vec3 uTop;
       uniform vec3 uWarm;
       uniform vec3 uFrost;
+      uniform vec3 uAuroraA;
+      uniform vec3 uAuroraB;
 
       attribute float aPhase;
       attribute float aSize;
@@ -260,6 +325,7 @@ export function createTree(count) {
       attribute float aRadial;
       attribute float aSeed;
       attribute float aUp;
+      attribute float aCore;
 
       varying vec3 vColor;
       varying float vAlpha;
@@ -293,10 +359,22 @@ export function createTree(count) {
         float lit = 0.74 + 0.26 * (aUp * 0.5 + 0.5);
         // 乘一个系数把整体亮度补回来：层次是相对的起伏，
         // 不能靠整体压暗来做，否则整棵树会直接消失
-        float shade = depth * lit * (0.42 + 0.58 * tier) * (0.7 + 0.3 * clump) * 1.72 * uGain;
+        float base = depth * lit * (0.42 + 0.58 * tier) * (0.7 + 0.3 * clump) * 1.72 * uGain;
 
+        // aCore：0 光尘 / 1 丝 / 2 梢上的亮珠 / 3 内芯辉光
+        float isStrand = step(0.5, aCore) * (1.0 - step(1.5, aCore));
+        float isTip = step(1.5, aCore) * (1.0 - step(2.5, aCore));
+        float isGlow = step(2.5, aCore);
+
+        // 丝要稳、要亮、少闪；光尘才负责闪烁；内芯只是一层很暗的底光
+        float shade = mix(base * 0.86, base * 1.35, isStrand);
+        shade = mix(shade, base * 2.3, isTip);
+        shade = mix(shade, 0.12, isGlow);
+
+        // 丝不跟着 aRadial 涨：丝得是一根粗细一致的线，不是一条锥
+        float sizeMul = mix(0.85 + 0.3 * aRadial, 1.0, isStrand);
         gl_PointSize = aSize * uPixelRatio * (26.0 / max(0.6, -mv.z))
-          * (0.85 + 0.35 * twinkle) * (0.85 + 0.3 * aRadial);
+          * (0.85 + 0.35 * twinkle) * sizeMul;
 
         // 三段：根部的紫收得紧一点（只占底下三成），青绿撑住中段，梢上泛白
         vec3 col = mix(uBottom, uMid, smoothstep(0.0, 0.42, aHeight));
@@ -304,6 +382,18 @@ export function createTree(count) {
         col = mix(col, uWarm, aTint * 0.85);
         // 枝梢挂一点冷白，像落了层薄霜
         col = mix(col, uFrost, smoothstep(0.9, 1.0, aRadial) * 0.18);
+
+        // 极光：色相沿高度和方位慢慢地爬，青紫金在树身上流动，
+        // 不是一块死绿。频率很低，看久了才觉得"在动"
+        float az = atan(p.z, p.x);
+        float flow = uTime * 0.19 + aHeight * 2.4 + az * 0.45;
+        float aur = 0.5 + 0.5 * sin(flow);
+        col = mix(col, uAuroraA, aur * 0.2);
+        col = mix(col, uAuroraB, (1.0 - aur) * 0.16);
+        // 梢上的珠子偏金：和树上别处的金色呼应
+        col = mix(col, uAuroraB, isTip * 0.45);
+        // 内芯是一团偏紫的雾，从树里面透出来
+        col = mix(col, uAuroraA * 1.1, isGlow * 0.8);
         // 层的起伏连颜色一起压：枝条之间的缝更深，层次才看得出来
         col *= 0.72 + 0.38 * tier;
 
@@ -312,7 +402,12 @@ export function createTree(count) {
         float band = uBand * exp(-pow((aHeight - uBandHeight) * 4.5, 2.0));
 
         vColor = col;
-        vAlpha = reveal * (0.15 + 0.42 * brightness) * (1.0 + 0.85 * band) * shade;
+        // 丝的亮度要稳：它负责"结构"，一闪一闪就散了
+        float flicker = mix(0.15 + 0.42 * brightness, 0.52 + 0.2 * brightness, isStrand);
+        flicker = mix(flicker, 0.95, isTip);
+        flicker = mix(flicker, 0.5, isGlow);
+
+        vAlpha = reveal * flicker * (1.0 + 0.85 * band) * shade;
       }
     `,
     fragmentShader: /* glsl */ `
