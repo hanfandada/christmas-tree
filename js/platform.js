@@ -12,9 +12,7 @@ const TAU = Math.PI * 2;
  */
 
 /** 台面半径 / 厚度 */
-// 台面放大到 6.6：原来 4.4 相对 22 高的树太小，礼物全挤在树干脚下
-// 压成一条线，怎么看都是一团光。铺开之后才有一片"台面"可言
-export const PLATFORM_RADIUS = 6.6;
+export const PLATFORM_RADIUS = 4.4;
 export const PLATFORM_HEIGHT = 0.52;
 export const PLATFORM_TOP = GROUND_Y + PLATFORM_HEIGHT;
 
@@ -55,19 +53,6 @@ function buildGeometry() {
       kind.push(1);
       phase.push(a);
     }
-  }
-
-  // 台沿上的串灯：一圈大而圆的光珠，隔一段一颗。
-  // 台面原来只有一条细亮边，礼物摆在上面没有"舞台感"；
-  // 串灯把台沿勾成一条真的灯带，台面立刻像一个布置过的场景
-  const BULBS = 56;
-  for (let i = 0; i < BULBS; i++) {
-    const a = (i / BULBS) * TAU;
-    const r = PLATFORM_RADIUS * 0.997;
-    pos.push(Math.cos(a) * r, top + 0.035, Math.sin(a) * r);
-    size.push(rand(4.2, 6.4));
-    kind.push(3); // 3 = 串灯的光珠
-    phase.push(a);
   }
 
   // 侧面：稀疏的竖线，让台子有厚度、不是一张圆片
@@ -131,13 +116,7 @@ export function createPlatform() {
         float alpha = 0.17 * twinkle;
         float sizeMul = 1.0;
 
-        if (aKind > 2.5) {
-          // 台沿的串灯：一颗一颗慢慢亮暗，像真的灯泡
-          color = mix(uRim, vec3(1.0, 0.93, 0.78), 0.55);
-          float pulse = 0.5 + 0.5 * sin(uTime * 1.6 + aPhase * 7.0);
-          alpha = 0.55 + 0.4 * pulse;
-          sizeMul = 1.0 + 0.18 * pulse;
-        } else if (aKind > 0.5 && aKind < 1.5) {
+        if (aKind > 0.5 && aKind < 1.5) {
           color = uRim;
           alpha = 0.34 + 0.85 * run;
           sizeMul = 1.0 + 0.6 * run;

@@ -335,12 +335,10 @@ function buildPile({ blockedAt = null } = {}) {
   const shadow = makeBuffers();
   const snow = makeBuffers();
   // kinds 里写着这一圈会抽到哪些形状：里圈多给大的，外圈多给扁的
-  // 少而大：70 个 20px 的小盒子加起来也读不出"一堆礼物"，
-  // 40 个放大到 1.8 倍的盒子反而一眼就认出来
   const FILL = [
-    { rMin: 2.2, rMax: 3.5, count: 9, sMin: 0.6, sMax: 0.85, kinds: ['box', 'tall', 'round', 'box'] },
-    { rMin: 3.4, rMax: 4.9, count: 15, sMin: 0.95, sMax: 1.5, kinds: ['box', 'box', 'flat', 'round', 'open'] },
-    { rMin: 4.8, rMax: 5.95, count: 16, sMin: 0.62, sMax: 1.0, kinds: ['box', 'flat', 'flat', 'round'] },
+    { rMin: 1.75, rMax: 2.5, count: 16, sMin: 0.3, sMax: 0.46, kinds: ['box', 'tall', 'round', 'box'] },
+    { rMin: 2.45, rMax: 3.3, count: 26, sMin: 0.5, sMax: 0.8, kinds: ['box', 'box', 'flat', 'round', 'open'] },
+    { rMin: 3.2, rMax: 3.92, count: 28, sMin: 0.34, sMax: 0.56, kinds: ['box', 'flat', 'flat', 'round'] },
   ];
 
   const placed = [];
@@ -376,7 +374,7 @@ function buildPile({ blockedAt = null } = {}) {
   }
 
   // 叠几摞：落在下层盒盖上方
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < 6; i++) {
     const base = placed[(Math.random() * placed.length) | 0];
     addGift(buf, shadow, snow, {
       x: base.x + rand(-0.04, 0.04),
@@ -415,8 +413,7 @@ const GIFT_VERTEX = /* glsl */ `
         float twinkle = 0.72 + 0.28 * sin(uTime * (1.1 + aPhase) + aPhase * 5.0);
 
         vColor = aColor;
-        // 原来是 0.24~0.54：在暗台面上几乎看不见，提上来
-        vAlpha = uOpacity * aAlpha * (0.42 + 0.34 * twinkle);
+        vAlpha = uOpacity * aAlpha * (0.24 + 0.3 * twinkle);
         gl_PointSize = aSize * uPixelRatio * (30.0 / max(0.6, -mv.z)) * (0.85 + 0.3 * twinkle);
       }
     `;

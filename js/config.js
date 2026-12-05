@@ -42,10 +42,8 @@ export const CAMERA = {
   fov: 42,
   near: 0.1,
   far: 260,
-  // 相机抬到 6.6：原来只往下看 5°，台面被压成一条线，
-  // 礼物和姜饼屋挤成一团糊在一起。抬起来之后台面铺开，东西才分得开
-  position: [0, 7.8, 23.5],
-  target: [0, 0.4, 0],
+  position: [0, 2.9, 19.8],
+  target: [0, 1.15, 0],
   minDistance: 9,
   maxDistance: 30,
 };
