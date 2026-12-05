@@ -83,6 +83,14 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.02; // 稍微提一点整体亮度，树才不会糊成一片黑
 
 const scene = new THREE.Scene();
+
+// 场景原来一盏灯都没有——所有东西都是自发光的粒子。
+// 现在礼物和姜饼屋换成了实体几何（#23），有光才看得见转折和厚度。
+// 两盏就够：半球光给环境色，一盏方向光给主光，剩下的交给泛光。
+const hemiLight = new THREE.HemisphereLight(0xa8c4ff, 0x2a1710, 1.5);
+const keyLight = new THREE.DirectionalLight(0xffd2a0, 0.95);
+keyLight.position.set(5.5, 11, 7.5);
+scene.add(hemiLight, keyLight);
 const camera = new THREE.PerspectiveCamera(
   CAMERA.fov,
   window.innerWidth / window.innerHeight,
