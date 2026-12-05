@@ -114,8 +114,8 @@ function buildTreeBody(count, out) {
   /* ---- 2. 分点：丝 / 光尘 / 亮珠 / 内芯 ---- */
 
   // 丝负责结构、光尘负责饱满：切给丝太多，树就透得能看见后面
-  const strandBudget = count * 0.42;
-  const fuzzBudget = count * 0.56;
+  const strandBudget = count * 0.38;
+  const fuzzBudget = count * 0.6;
 
   const push = (x, y, z, core, size, tint, radial, up, height) => {
     positions.push(x, y, z);
@@ -169,33 +169,51 @@ function buildTreeBody(count, out) {
       );
     }
 
-    // 光尘：丝周围散开的一层，只负责毛边和空气感
-    for (let k = 0; k < nFuzz; k++) {
-      const u = Math.pow((k + Math.random() * 0.9) / nFuzz, 0.88);
+    // 针叶：不是散点，是一根根**朝斜下方伸出去的短针**。
+    // 散点看着像撒了把芝麻；串成小针之后，放大能数出一根一根，
+    // 缩小就化成枝条边上毛茸茸的一圈。
+    const needleCount = Math.max(3, Math.round(nFuzz / 2));
+    for (let k = 0; k < needleCount; k++) {
+      // 根部密、梢部稀
+      const u = Math.pow((k + Math.random() * 0.9) / needleCount, 0.88);
       const [x0, y0, z0] = limbPoint(limb, u);
 
       const ang = limb.a0 + (limb.a1 - limb.a0) * Math.pow(u, 0.85);
       const perpX = -Math.sin(ang);
       const perpZ = Math.cos(ang);
-      // 横向散开多少，直接决定"枝条有多厚"
-      const spread = (0.062 + rSpan * 0.092) * (1 - 0.4 * u);
-      const lat = rand2(-1, 1) * spread;
-      const vert = (rand2(-1, 1) * 0.62 - 0.24) * spread;
 
-      const x = x0 + perpX * lat;
-      const z = z0 + perpZ * lat;
-      const y = y0 + vert;
-      push(
-        x,
-        y,
-        z,
-        0,
-        (0.52 + 0.9 * (1 - u)) * rand2(0.8, 1.35),
-        u > 0.62 && Math.random() < 0.035 ? 1 : 0,
-        u,
-        vert / Math.max(0.0001, spread),
-        clamp01((y - TREE.baseY) / TREE.height)
-      );
+      // 针叶有多长：越靠梢越短，整条枝才像收尖了
+      const reach = (0.048 + rSpan * 0.062) * (1 - 0.4 * u) * rand2(0.65, 1.3);
+      // 左右随便挑一边长，偶尔朝正下方
+      const side = Math.random() < 0.5 ? -1 : 1;
+      const outward = rand2(0.55, 1.0) * side;
+      const down = rand2(0.5, 1.1);
+      // 2 颗点串成一根针：再多就浪费点数，针也会细得看不见
+      const steps = 2;
+      const tint = u > 0.62 && Math.random() < 0.05 ? 1 : 0;
+
+      // 有一部分针叶的末端挂一颗冷白的霜珠：树梢就"结了霜"，
+      // 剪影上多一层细碎的高光，远看才不是一团糊的绿
+      const frosted = Math.random() < 0.22;
+
+      for (let j = 0; j < steps; j++) {
+        const f = (j + 0.55) / steps;
+        // 往下带一点弧度：针叶是垂的，不是直挺挺的棍
+        const x = x0 + perpX * outward * reach * f;
+        const z = z0 + perpZ * outward * reach * f;
+        const y = y0 - down * reach * f * (1 + 0.3 * f);
+        push(
+          x,
+          y,
+          z,
+          0,
+          (0.72 - 0.32 * f) * (0.85 + 0.5 * (1 - u)) * rand2(0.9, 1.25),
+          frosted && j === steps - 1 ? 2 : tint,
+          u,
+          -down * f,
+          clamp01((y - TREE.baseY) / TREE.height)
+        );
+      }
     }
   }
 
@@ -379,7 +397,10 @@ export function createTree(count) {
         // 三段：根部的紫收得紧一点（只占底下三成），青绿撑住中段，梢上泛白
         vec3 col = mix(uBottom, uMid, smoothstep(0.0, 0.42, aHeight));
         col = mix(col, uTop, smoothstep(0.45, 1.0, aHeight));
-        col = mix(col, uWarm, aTint * 0.85);
+        // aTint：1 = 暖色浆果，2 = 针尖的霜
+        float isFrost = step(1.5, aTint);
+        col = mix(col, uWarm, aTint * (1.0 - isFrost) * 0.85);
+        col = mix(col, uFrost, isFrost * 0.85);
         // 枝梢挂一点冷白，像落了层薄霜
         col = mix(col, uFrost, smoothstep(0.9, 1.0, aRadial) * 0.18);
 
