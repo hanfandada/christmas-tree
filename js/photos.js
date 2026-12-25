@@ -110,6 +110,19 @@ export async function removePhoto(id) {
   });
 }
 
+/** 清空所有照片（"清除照片"按钮用） */
+export async function clearPhotos() {
+  memoryRows.length = 0;
+  const db = await openDB();
+  if (!db) return;
+
+  await new Promise((resolve) => {
+    const request = transaction(db, 'readwrite').clear();
+    request.onsuccess = () => resolve();
+    request.onerror = () => resolve();
+  });
+}
+
 export function isMemoryOnly() {
   return memoryOnly;
 }

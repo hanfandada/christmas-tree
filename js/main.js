@@ -32,6 +32,7 @@ import { createCompose } from './compose.js';
 import { createHeart3D } from './heart3d.js';
 import { createMusic, renderPreview } from './audio.js';
 import {
+  clearPhotos,
   fileToPhotoBlob,
   listPhotos,
   removePhoto,
@@ -434,6 +435,7 @@ async function openViewer(photoId, origin = null, giftId = null) {
   if (giftId) viewerEl.dataset.giftId = giftId;
   // 祝福卡不是照片，没有"删除"这一说
   if (viewerDeleteBtn) viewerDeleteBtn.hidden = isCard;
+  syncPhotoClear();
   controls.autoRotate = false;
 
   // 照片按原比例显示，加载完成前尺寸是 0，先解码再量尺寸，飞出动画才不会算错
@@ -634,6 +636,7 @@ async function addPhotoFromFile(file) {
     const photo = await fileToPhotoBlob(file);
     const row = await savePhoto(photo);
     photoRows.set(row.id, row);
+    syncPhotoClear();
     // 照片不再挂死在某个盒子上，所以这里只让一个随机盒子闪一下当作回执
     photoOrnaments.flashRandom();
   } catch (error) {
@@ -648,6 +651,7 @@ async function hydratePhotos() {
     for (const row of rows) {
       photoRows.set(row.id, row);
     }
+    syncPhotoClear();
     syncDefaultGifts();
   } catch (error) {
     console.error(error);
@@ -848,6 +852,45 @@ const fileInput = document.getElementById('photo-input');
 
 addButton?.addEventListener('click', () => fileInput?.click());
 
+/* ---------------- 清除已上传的全部照片 ---------------- */
+
+const clearButton = document.getElementById('viewer-clear');
+const clearLabel = document.getElementById('viewer-clear-label');
+let clearArmed = 0;
+
+/** 没照片就藏起来；有照片时把张数写在按钮上 */
+function syncPhotoClear() {
+  if (!clearButton) return;
+  const count = photoRows.size;
+  clearButton.hidden = count === 0;
+  if (clearLabel) clearLabel.textContent = count ? `清除全部 · ${count}` : '清除全部';
+  clearButton.classList.remove('is-armed');
+}
+
+/** 两步确认：点一下先变成"再点一次清空"，3 秒不点就复原 */
+clearButton?.addEventListener('click', async () => {
+  if (!photoRows.size) return;
+  if (!clearArmed) {
+    if (clearLabel) clearLabel.textContent = '再点一次清空';
+    clearButton.classList.add('is-armed');
+    clearArmed = window.setTimeout(() => {
+      clearArmed = 0;
+      syncPhotoClear();
+    }, 3000);
+    return;
+  }
+
+  window.clearTimeout(clearArmed);
+  clearArmed = 0;
+  const count = photoRows.size;
+  await clearPhotos();
+  photoRows.clear();
+  lastShownPhoto = null;
+  closeViewer();
+  syncPhotoClear();
+  showToast(`已清除 ${count} 张照片`);
+});
+
 fileInput?.addEventListener('change', async () => {
   const files = [...(fileInput.files || [])];
   fileInput.value = '';
@@ -884,6 +927,7 @@ viewerDeleteBtn?.addEventListener('click', async () => {
   await removePhoto(id);
   photoRows.delete(id);
   if (lastShownPhoto === id) lastShownPhoto = null;
+  syncPhotoClear();
 });
 
 window.addEventListener('keydown', (event) => {
