@@ -47,12 +47,11 @@ const appEl = document.getElementById('app');
 
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-// ?quality=high|medium|low 可强制画质档位；强制后不再自动降级（截图和演示用）
+// ?quality=high|medium|low 可强制画质档位（截图和演示用）
 const query = new URLSearchParams(window.location.search);
 const forcedQuality = query.get('quality');
-// ?nodegrade=1 关掉自动降档：无头浏览器帧率低，一降档就没泛光了，
-// 自动化测试就永远看不到真机上的那个画面
-const allowAutoDegrade = !forcedQuality && query.get('nodegrade') !== '1';
+// #29：不再有"帧率低自动降档"。以前打开手势会掉帧，树被砍一半、泛光被关掉，
+// 用户看到的就是圣诞树突然变样。画质只在首屏按设备选一次。
 
 /* ---------------- 画质档位 ---------------- */
 
@@ -1221,41 +1220,6 @@ let snowBoost = 0;
 
 const clamp01 = (v) => Math.min(Math.max(v, 0), 1);
 
-/* ---------------- 帧率监测与自动降级 ---------------- */
-
-let frameCount = 0;
-let fpsWindow = 0;
-let degraded = false;
-
-function degrade() {
-  qualityName = 'low';
-  tree.setDrawCount(Math.round(quality.tree * 0.5));
-  // 点砍了一半、泛光也没了，不补亮度的话树会直接暗掉一档
-  tree.setGain(1.55);
-  snow.setDrawCount(Math.round(quality.snow * 0.45));
-  sky.setDrawCount(Math.round(quality.sky * 0.5));
-  useBloom = false;
-  pixelRatio = 1;
-  renderer.setPixelRatio(pixelRatio);
-  composer.setPixelRatio(pixelRatio);
-  tree.setPixelRatio(pixelRatio);
-  treeDecor.setPixelRatio(pixelRatio);
-  platform.setPixelRatio(pixelRatio);
-  globe.setPixelRatio(pixelRatio);
-  ribbons.setPixelRatio(pixelRatio);
-  gifts.setPixelRatio(pixelRatio);
-  gingerbread.setPixelRatio(pixelRatio);
-  bokeh.setPixelRatio(pixelRatio);
-  trunk.setPixelRatio(pixelRatio);
-  snow.setPixelRatio(pixelRatio);
-  sky.setPixelRatio(pixelRatio);
-  bursts.setPixelRatio(pixelRatio);
-  photoOrnaments.setPixelRatio(pixelRatio);
-  santa.setPixelRatio(pixelRatio);
-  compose.setPixelRatio(pixelRatio);
-  heart3d.setPixelRatio(pixelRatio);
-}
-
 function fallback(message) {
   if (loader) loader.classList.add('is-hidden');
   const note = document.createElement('p');
@@ -1373,18 +1337,6 @@ function animate() {
     document.body.classList.add('is-ready');
   }
 
-  // 连续掉帧就自动降一档，不让用户自己去翻设置
-  frameCount += 1;
-  fpsWindow += dt;
-  if (fpsWindow >= 2) {
-    const fps = frameCount / fpsWindow;
-    if (allowAutoDegrade && !degraded && elapsed > 5 && fps < 44 && qualityName !== 'low') {
-      degraded = true;
-      degrade();
-    }
-    frameCount = 0;
-    fpsWindow = 0;
-  }
 }
 
 animate();
