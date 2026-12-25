@@ -84,13 +84,9 @@ renderer.toneMappingExposure = 1.02; // 稍微提一点整体亮度，树才不�
 
 const scene = new THREE.Scene();
 
-// 场景原来一盏灯都没有——所有东西都是自发光的粒子。
-// 现在礼物和姜饼屋换成了实体几何（#23），有光才看得见转折和厚度。
-// 两盏就够：半球光给环境色，一盏方向光给主光，剩下的交给泛光。
-const hemiLight = new THREE.HemisphereLight(0xa8c4ff, 0x2a1710, 1.5);
-const keyLight = new THREE.DirectionalLight(0xffd2a0, 0.95);
-keyLight.position.set(5.5, 11, 7.5);
-scene.add(hemiLight, keyLight);
+// #24：场景里没有"受光物"，只有"发光物"。
+// 礼物和姜饼屋现在用自发光 + 菲涅尔亮边（js/glow.js），不再需要灯；
+// #23 加的那两盏灯已经删掉。
 const camera = new THREE.PerspectiveCamera(
   CAMERA.fov,
   window.innerWidth / window.innerHeight,

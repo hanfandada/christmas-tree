@@ -100,6 +100,26 @@ function buildTreeBody(count, out) {
           droop: droop * rand2(0.25, 0.5),
           depth: 1,
         });
+
+        // 第三级枝（#24）：再分一小叉。多这一级，轮廓才碎得起来，
+        // 不是一堆"主枝 + 一根小枝"的大叉子
+        const sub = limbs[limbs.length - 1];
+        if (Math.random() < 0.6) {
+          const ub2 = rand2(0.3, 0.72);
+          const [sx, sy, sz] = limbPoint(sub, ub2);
+          const sr = Math.hypot(sx, sz);
+          const sa = Math.atan2(sz, sx);
+          const dir2 = Math.random() < 0.5 ? -1 : 1;
+          limbs.push({
+            r0: sr,
+            a0: sa,
+            y0: sy,
+            r1: sr + (sub.r1 - sr) * rand2(0.3, 0.65),
+            a1: sa + dir2 * rand2(0.3, 0.7),
+            droop: sub.droop * rand2(0.3, 0.55),
+            depth: 2,
+          });
+        }
       }
     }
   }
@@ -114,8 +134,8 @@ function buildTreeBody(count, out) {
   /* ---- 2. 分点：丝 / 光尘 / 亮珠 / 内芯 ---- */
 
   // 丝负责结构、光尘负责饱满：切给丝太多，树就透得能看见后面
-  const strandBudget = count * 0.38;
-  const fuzzBudget = count * 0.6;
+  const strandBudget = count * 0.36;
+  const fuzzBudget = count * 0.62;
 
   const push = (x, y, z, core, size, tint, radial, up, height) => {
     positions.push(x, y, z);
@@ -132,7 +152,8 @@ function buildTreeBody(count, out) {
   for (const limb of limbs) {
     const share = limb.len / totalLen;
     const nStrand = Math.max(8, Math.round(strandBudget * share));
-    const nFuzz = Math.max(3, Math.round(fuzzBudget * share * (limb.depth ? 0.7 : 1)));
+    // 越细的枝分到的针越少，但别少到看不见
+    const nFuzz = Math.max(3, Math.round(fuzzBudget * share * (limb.depth === 0 ? 1 : limb.depth === 1 ? 0.75 : 0.55)));
     const rSpan = Math.abs(limb.r1 - limb.r0);
 
     // 丝：沿曲线密排。点距够小，屏幕上就串成一条连续的线
@@ -172,7 +193,7 @@ function buildTreeBody(count, out) {
     // 针叶：不是散点，是一根根**朝斜下方伸出去的短针**。
     // 散点看着像撒了把芝麻；串成小针之后，放大能数出一根一根，
     // 缩小就化成枝条边上毛茸茸的一圈。
-    const needleCount = Math.max(3, Math.round(nFuzz / 2));
+    const needleCount = Math.max(3, Math.round(nFuzz / 3));
     for (let k = 0; k < needleCount; k++) {
       // 根部密、梢部稀
       const u = Math.pow((k + Math.random() * 0.9) / needleCount, 0.88);
@@ -188,8 +209,8 @@ function buildTreeBody(count, out) {
       const side = Math.random() < 0.5 ? -1 : 1;
       const outward = rand2(0.55, 1.0) * side;
       const down = rand2(0.5, 1.1);
-      // 2 颗点串成一根针：再多就浪费点数，针也会细得看不见
-      const steps = 2;
+      // 3 颗点串成一根针：外层那点变细变暗，针尖是收的
+      const steps = 3;
       const tint = u > 0.62 && Math.random() < 0.05 ? 1 : 0;
 
       // 有一部分针叶的末端挂一颗冷白的霜珠：树梢就"结了霜"，

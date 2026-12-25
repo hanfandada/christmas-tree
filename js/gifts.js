@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { PLATFORM_TOP } from './platform.js';
+import { createGlowPair } from './glow.js';
 
 /**
  * 圆台上的礼物（#23 重写）。
@@ -20,7 +21,9 @@ import { PLATFORM_TOP } from './platform.js';
 const rand = (min, max) => min + Math.random() * (max - min);
 
 /** 礼物的配色：红、松绿、金、莓紫、暖橙、靛蓝 */
-const COLORS = [0xe0503f, 0x2f9c6a, 0xffc46a, 0x8e2f5f, 0xff8a45, 0x3f6fd0];
+// 颜色跟着树的极光走：红 / 松绿 / 莓紫 / 暖橙 / 靛蓝 / 紫；
+// 不再放金色——金色是丝带的专属，盒子也金就一叠米黄色，和树不搭
+const COLORS = [0xe0503f, 0x2f9c6a, 0xa4549c, 0xff8a45, 0x3f6fd0, 0x8f6cf5];
 const GOLD = new THREE.Color(0xffcf8a);
 
 const BOX = { w: 0.42, h: 0.3, d: 0.42 };
@@ -94,13 +97,13 @@ const _e = new THREE.Euler();
 const _v = new THREE.Vector3();
 const _s = new THREE.Vector3(1, 1, 1);
 
-/** 在局部坐标里放一个盒子（中心在底面，绕 Y 转 yaw） */
-function boxMatrix(x, y, z, w, h, d, yaw = 0, tilt = 0) {
-  _e.set(tilt, yaw, 0, 'YXZ');
+/** 把一个"居中"的几何体放到世界坐标 (x,y,z)，绕 Y 转 yaw（几何体尺寸就是最终尺寸） */
+function placeMatrix(x, y, z, yaw = 0) {
+  _e.set(0, yaw, 0, 'YXZ');
   _q.setFromEuler(_e);
-  _v.set(x, y + h * 0.5, z);
+  _v.set(x, y, z);
   _s.set(1, 1, 1);
-  return _m.compose(_v, _q, _s).clone().scale(new THREE.Vector3(w, h, d));
+  return _m.compose(_v, _q, _s).clone();
 }
 
 function addCylinder(bucket, x, y, z, radius, height, color, segments = 20) {
@@ -169,7 +172,7 @@ function addGift(buckets, gift) {
     push(
       body,
       new THREE.BoxGeometry(w, h, d),
-      boxMatrix(x, y0, z, w, h, d, yaw),
+      placeMatrix(x, y0 + h / 2, z, yaw),
       color
     );
 
@@ -180,15 +183,37 @@ function addGift(buckets, gift) {
     push(
       body,
       new THREE.BoxGeometry(lw, lh, ld),
-      boxMatrix(x, y0 + h + 0.015 * s, z, lw, lh, ld, yaw),
+      placeMatrix(x, y0 + h + 0.015 * s + lh / 2, z, yaw),
       color
     );
 
-    // 十字丝带：两条薄片贴着盒身绕一圈
+    // 十字丝带：**四条窄带**贴在四个侧面上（以前是一整块薄片，
+    // 把盒子整整一面都盖成了米黄色，所以礼物看着像一叠纸板）。
     const bw = 0.075 * s;
-    for (const rot of [0, Math.PI / 2]) {
-      const seg = new THREE.BoxGeometry(rot === 0 ? bw : w * 1.02, h * 1.0, rot === 0 ? d * 1.02 : bw);
-      push(buckets.gold, seg, boxMatrix(x, y0, z, 1, 1, 1, yaw), GOLD);
+    const thick = 0.014 * s;
+    const bands = [
+      [0, d / 2, bw, thick],
+      [0, -d / 2, bw, thick],
+      [w / 2, 0, thick, bw],
+      [-w / 2, 0, thick, bw],
+    ];
+    for (const [ox, oz, sx, sz] of bands) {
+      const geo = new THREE.BoxGeometry(sx, h, sz);
+      const m = new THREE.Matrix4()
+        .makeTranslation(x, y0 + h / 2, z)
+        .multiply(new THREE.Matrix4().makeRotationY(yaw))
+        .multiply(new THREE.Matrix4().makeTranslation(ox, 0, oz));
+      push(buckets.gold, geo, m, GOLD);
+    }
+
+    // 盖顶上的十字：两条细带横躺在盖面上
+    const capY = y0 + h + 0.015 * s + lh + thick * 0.5;
+    for (const [sx, sz] of [[bw, ld], [lw, bw]]) {
+      const geo = new THREE.BoxGeometry(sx, thick, sz);
+      const m = new THREE.Matrix4()
+        .makeTranslation(x, capY, z)
+        .multiply(new THREE.Matrix4().makeRotationY(yaw));
+      push(buckets.gold, geo, m, GOLD);
     }
 
     addBow(buckets.gold, x, y0 + h + lh + 0.06 * s, z, yaw, s);
@@ -284,20 +309,6 @@ function buildPile({ blockedAt = null } = {}) {
  * 材质
  * ------------------------------------------------------------------ */
 
-/**
- * 自发光材质：color 压暗，emissive 拉满，再把 emissive 乘上顶点色。
- * 这样每个物体按自己的颜色发光，细节（转折、棱、厚度）由法线和光照给出来。
- */
-function makeGlowMaterial(color, { emissiveIntensity = 0.3, roughness = 0.5 } = {}) {
-  return new THREE.MeshStandardMaterial({
-    color: color.clone().multiplyScalar(0.2),
-    emissive: color.clone(),
-    emissiveIntensity,
-    roughness,
-    metalness: 0.1,
-  });
-}
-
 /* ------------------------------------------------------------------ *
  * 对外
  * ------------------------------------------------------------------ */
@@ -308,24 +319,34 @@ export function createGifts(options) {
   const group = new THREE.Group();
   const disposable = [];
 
-  // 自发光压到 0.4 上下：再高就被泛光烧成一片白，形体全丢了
+  // #24：不再用 PBR + 灯，改成"发光体"——自发光 + 菲涅尔亮边 + 半透明 + 外晕
+  const glowUniforms = [];
+
   for (let ci = 0; ci < buckets.body.length; ci++) {
     if (!buckets.body[ci].length) continue;
     const geometry = mergeBucket(buckets.body[ci]);
-    const material = makeGlowMaterial(new THREE.Color(COLORS[ci]));
-    const mesh = new THREE.Mesh(geometry, material);
-    mesh.renderOrder = 5;
-    group.add(mesh);
-    disposable.push(geometry, material);
+    const pair = createGlowPair(geometry, new THREE.Color(COLORS[ci]), {
+      core: 0.1,
+      rim: 1.0,
+      alpha: 0.66,
+      expand: 0.012,
+    });
+    group.add(pair.haloMesh, pair.bodyMesh);
+    glowUniforms.push(...pair.uniforms);
+    disposable.push(geometry, pair.bodyMesh.material, pair.haloMesh.material);
   }
 
   if (buckets.gold.length) {
     const goldGeometry = mergeBucket(buckets.gold);
-    const goldMaterial = makeGlowMaterial(GOLD, { emissiveIntensity: 0.38, roughness: 0.35 });
-    const gold = new THREE.Mesh(goldGeometry, goldMaterial);
-    gold.renderOrder = 6;
-    group.add(gold);
-    disposable.push(goldGeometry, goldMaterial);
+    const pair = createGlowPair(goldGeometry, GOLD, {
+      core: 0.3,
+      rim: 0.7,
+      alpha: 0.82,
+      expand: 0.008,
+    });
+    group.add(pair.haloMesh, pair.bodyMesh);
+    glowUniforms.push(...pair.uniforms);
+    disposable.push(goldGeometry, pair.bodyMesh.material, pair.haloMesh.material);
   }
 
   if (buckets.shadow.length) {
@@ -356,7 +377,9 @@ export function createGifts(options) {
       applyReveal();
     },
 
-    update() {},
+    update(time) {
+      for (const uniforms of glowUniforms) uniforms.uTime.value = time;
+    },
 
     setPixelRatio() {},
 
