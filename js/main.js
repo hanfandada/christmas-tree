@@ -12,6 +12,7 @@ import { createRibbons } from './ribbons.js';
 import { createGifts } from './gifts.js';
 import { createGingerbread, gingerbreadBlockedAt } from './gingerbread.js';
 import { createBokeh } from './bokeh.js';
+import { createFrost } from './frost.js';
 import { createTreeDecor } from './tree-decor.js';
 import { createPlatform } from './platform.js';
 import { createGlobe } from './globe.js';
@@ -124,6 +125,11 @@ const bloomPass = new UnrealBloomPass(
 );
 composer.addPass(bloomPass);
 composer.addPass(new OutputPass());
+
+/* ---------------- 可擦的霜窗（#25） ---------------- */
+// 放在最后：泛光/输出都做完之后，再盖一层可擦的霜
+const frost = createFrost();
+composer.addPass(frost.pass);
 
 let useBloom = quality.bloom;
 // 看照片的权重，平滑过一档，用来收泛光
@@ -929,6 +935,12 @@ const handTracker = createHandTracker({
   roi: query.get('roi') === '1',
   onTrack: (state) => {
     gestureFx.track(state);
+    // #25 P1：霜窗开着的时候，张开手掌 = 擦玻璃
+    if (frost.active && state?.present && state.metrics?.open?.isOpen) {
+      frost.wipeAt(state.x, state.y, 92);
+    } else {
+      frost.endStroke();
+    }
     if (!gestureDebugEl) return;
     if (!state || !state.present) {
       gestureDebugEl.hidden = true;
@@ -1005,6 +1017,22 @@ musicToggle?.addEventListener('click', () => {
   if (music.playing) music.stop();
   else music.start();
   syncMusic();
+});
+
+/* ---------------- 霜窗开关（#25） ---------------- */
+const frostToggle = document.getElementById('frost-toggle');
+const frostLabel = document.getElementById('frost-label');
+
+function setFrost(on) {
+  frost.setActive(on);
+  // 擦霜的时候拖动不该顺带转视角
+  controls.enabled = !on;
+  frostToggle?.setAttribute('aria-pressed', String(on));
+  if (frostLabel) frostLabel.textContent = on ? '霜窗 · 开' : '霜窗';
+}
+
+frostToggle?.addEventListener('click', () => {
+  setFrost(!frost.active);
 });
 
 // 切到后台就停，回来时如果之前是开着的就接着放
@@ -1281,7 +1309,8 @@ function animate() {
   photoFade += (compose.photoLevel - photoFade) * Math.min(1, dt * 5);
   bloomPass.strength = BLOOM_STRENGTH * (1 - 0.96 * photoFade);
 
-  if (useBloom) composer.render();
+  frost.update(dt, elapsed);
+  if (useBloom || frost.pass.enabled) composer.render();
   else renderer.render(scene, camera);
 
   if (firstFrame) {
