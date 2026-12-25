@@ -183,7 +183,7 @@ export function createFrost() {
       // #27：中心到 72% 半径要完全擦掉，只留边上羽化 ——
       // 原来是到 60% 就衰减到 0.92，擦过的地方还剩一层薄雾
       g.addColorStop(0, 'rgba(0, 0, 0, 1)');
-      g.addColorStop(0.72, 'rgba(0, 0, 0, 1)');
+      g.addColorStop(0.86, 'rgba(0, 0, 0, 1)');
       g.addColorStop(1, 'rgba(0, 0, 0, 0)');
       ctx.fillStyle = g;
       ctx.beginPath();
