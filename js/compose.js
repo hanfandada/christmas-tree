@@ -107,9 +107,11 @@ function textLayout(aspect) {
   const target = THREE.MathUtils.clamp(visibleWidth * 0.8, 3.4, 15);
   const twoLines = aspect < 1.0;
   return {
-    lines: twoLines ? ['Merry', 'Christmas'] : ['Merry Christmas'],
+    // #27：名字放最前面一行
+    lines: twoLines ? ['谢芷萱', 'Merry', 'Christmas'] : ['谢芷萱', 'Merry Christmas'],
     targetWidth: target,
-    fontPx: twoLines ? 128 : 150,
+    // 多了一行，字号收一点，别让整块字冲出画面
+    fontPx: twoLines ? 112 : 132,
   };
 }
 

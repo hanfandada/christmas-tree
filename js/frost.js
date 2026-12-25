@@ -180,8 +180,10 @@ export function createFrost() {
 
     const draw = (cx, cy) => {
       const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
+      // #27：中心到 72% 半径要完全擦掉，只留边上羽化 ——
+      // 原来是到 60% 就衰减到 0.92，擦过的地方还剩一层薄雾
       g.addColorStop(0, 'rgba(0, 0, 0, 1)');
-      g.addColorStop(0.6, 'rgba(0, 0, 0, 0.92)');
+      g.addColorStop(0.72, 'rgba(0, 0, 0, 1)');
       g.addColorStop(1, 'rgba(0, 0, 0, 0)');
       ctx.fillStyle = g;
       ctx.beginPath();
@@ -265,8 +267,8 @@ export function createFrost() {
       pass.enabled = strength > 0.001 || active;
 
       if (active) {
-        // 慢慢长回来：每帧叠一层很淡的白，约 8~10 秒铺满
-        const a = Math.min(0.05, Math.max(0, dt) * 0.16);
+        // 慢慢长回来：每帧叠一层很淡的白，约 40~50 秒铺满（#27 调慢 5 倍）
+        const a = Math.min(0.05, Math.max(0, dt) * 0.032);
         ctx.globalCompositeOperation = 'source-over';
         ctx.fillStyle = `rgba(255, 255, 255, ${a})`;
         ctx.fillRect(0, 0, mask.width, mask.height);
