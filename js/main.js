@@ -1015,14 +1015,20 @@ const handTracker = createHandTracker({
   onPhoto: () => composeToPhoto(),
   onLeave: () => scatterCompose(),
   onStatus: (status) => {
-    const busy = status === 'loading';
+    // #28：把"准备中"拆开——等授权 / 下模型各说各的
+    const busy = status === 'loading' || status === 'camera' || status === 'model';
     // 加载中也可以再点一次取消
     if (gestureToggle) {
       gestureToggle.setAttribute('aria-pressed', String(status === 'running'));
     }
     if (gestureLabel) {
-      gestureLabel.textContent =
-        busy ? '准备中…' : status === 'running' ? '手势 · 开' : '手势';
+      const label = {
+        camera: '等摄像头授权…',
+        model: '下载手势模型…',
+        loading: '准备中…',
+        running: '手势 · 开',
+      }[status];
+      gestureLabel.textContent = label || '手势';
     }
     if (gesturePreviewToggle) gesturePreviewToggle.hidden = status !== 'running';
     syncPreview(status === 'running');

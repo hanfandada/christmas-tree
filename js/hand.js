@@ -781,7 +781,9 @@ export function createHandTracker({
     if (running || starting) return;
     starting = true;
     const mySession = ++session;
-    setStatus('loading');
+    // #28：先显示"等摄像头授权"，摄像头好了模型还没下完再切"下载手势模型"
+    setStatus('camera');
+    let modelReady = false;
 
     try {
       const cameraPromise = openCamera().then((media) => {
@@ -790,10 +792,17 @@ export function createHandTracker({
           return null;
         }
         stream = media;
+        // 模型比摄像头先好时不闪一下"下载手势模型"，保持"等摄像头授权"
+        if (starting && !modelReady) setStatus('model');
         return media;
       });
 
-      const modelPromise = landmarker ? Promise.resolve(landmarker) : createLandmarker();
+      const modelPromise = (landmarker ? Promise.resolve(landmarker) : createLandmarker()).then(
+        (model) => {
+          modelReady = true;
+          return model;
+        }
+      );
       const [media, model] = await Promise.all([cameraPromise, modelPromise]);
 
       if (mySession !== session || !media) return;
